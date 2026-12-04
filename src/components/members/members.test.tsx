@@ -5,18 +5,17 @@
 //   confirm button is disabled"; the plan only names the prop.
 //
 // Small components of the Family UX: MemberChip, MemberFilter, PaidBySelect,
-// MemberSummaryCard, MemberBreakdown, MoveConfirmDialog.
+// MemberBreakdown, MoveConfirmDialog. (MemberSummaryCard was removed from Home
+// together with its tests.)
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentProps } from 'react'
 
-import type { Expense } from '@/lib/domain'
 import { formatMoney } from '@/i18n/format'
 import { plural, setLang, translate } from '@/i18n/core'
 import { buildMemberDirectory } from '@/lib/memberStats'
 import { MemberBreakdown } from '@/components/analytics/MemberBreakdown'
-import { MemberSummaryCard } from '@/components/index/MemberSummaryCard'
 import { MemberChip } from '@/components/members/MemberChip'
 import { MemberFilter } from '@/components/members/MemberFilter'
 import { PaidBySelect } from '@/components/members/PaidBySelect'
@@ -169,89 +168,6 @@ describe('PaidBySelect', () => {
     )
 
     expect(screen.getByLabelText('Received by')).toBe(screen.getByTestId('paid-by-select'))
-  })
-})
-
-describe('MemberSummaryCard', () => {
-  const now = new Date(2026, 9, 20, 12, 0, 0)
-
-  function e(id: string, amount: number, paidBy: string | undefined, date: Date): Expense {
-    return {
-      id,
-      amount,
-      currency: 'UAH',
-      categoryId: 'cat-food',
-      createdAt: date.toISOString(),
-      ...(paidBy === undefined ? {} : { paidBy }),
-    }
-  }
-
-  const thisMonth = new Date(2026, 9, 5, 12, 0, 0)
-  const lastMonth = new Date(2026, 8, 5, 12, 0, 0)
-
-  it('shows this month per member, top 3, then +N for the rest', () => {
-    render(
-      <MemberSummaryCard
-        expenses={[
-          e('1', 12400, 'u-me', thisMonth),
-          e('2', 9800, 'u-olena', thisMonth),
-          e('3', 500, 'u-taras', thisMonth),
-          e('4', 300, 'u-ivan', thisMonth),
-          e('5', 100, 'u-left', thisMonth),
-        ]}
-        directory={DIR}
-        mainCurrency="UAH"
-        now={now}
-      />,
-    )
-
-    const card = screen.getByTestId('family-month-card')
-    expect(card.textContent).toContain(translate('en', 'members.thisMonth'))
-    expect(screen.getByTestId('family-month-member-u-me').textContent).toBe(`Andrii ${formatMoney(12400, 'UAH')}`)
-    expect(screen.getByTestId('family-month-member-u-olena').textContent).toBe(
-      `Olena Koval ${formatMoney(9800, 'UAH')}`,
-    )
-    expect(screen.getByTestId('family-month-member-u-taras')).toBeTruthy()
-    expect(screen.queryByTestId('family-month-member-u-ivan')).toBeNull()
-    expect(screen.queryByTestId('family-month-member-u-left')).toBeNull()
-    expect(screen.getByTestId('family-month-more').textContent).toBe(translate('en', 'members.more', { count: 2 }))
-  })
-
-  it('has no +N with three members or fewer', () => {
-    render(
-      <MemberSummaryCard
-        expenses={[e('1', 100, 'u-me', thisMonth), e('2', 50, 'u-olena', thisMonth)]}
-        directory={DIR}
-        mainCurrency="UAH"
-        now={now}
-      />,
-    )
-
-    expect(screen.getAllByTestId(/^family-month-member-/)).toHaveLength(2)
-    expect(screen.queryByTestId('family-month-more')).toBeNull()
-  })
-
-  it('counts only the current local month', () => {
-    render(
-      <MemberSummaryCard
-        expenses={[e('1', 100, 'u-me', thisMonth), e('2', 5000, 'u-olena', lastMonth)]}
-        directory={DIR}
-        mainCurrency="UAH"
-        now={now}
-      />,
-    )
-
-    expect(screen.getByTestId('family-month-member-u-me')).toBeTruthy()
-    expect(screen.queryByTestId('family-month-member-u-olena')).toBeNull()
-  })
-
-  it('renders nothing when nothing was spent this month', () => {
-    const { container } = render(
-      <MemberSummaryCard expenses={[e('1', 5000, 'u-olena', lastMonth)]} directory={DIR} mainCurrency="UAH" now={now} />,
-    )
-
-    expect(screen.queryByTestId('family-month-card')).toBeNull()
-    expect(container.innerHTML).toBe('')
   })
 })
 

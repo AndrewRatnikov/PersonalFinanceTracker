@@ -6,6 +6,11 @@
 // The Transactions page reads Route.useSearch() and Route.useNavigate(); no
 // router is mounted, so both are spied in beforeEach (an empty search = no
 // drawer).
+//
+// The Home route now loads the income categories and the recurring items next
+// to categories, expenses, income and budgets; any failure shows the page's
+// query-error (Retry refetches only the failed queries). Without matchMedia no
+// add host renders, and the page settles on home-totals.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -31,8 +36,8 @@ import { Route as IndexRoute } from '@/routes/index'
 import { Route as SettingsRoute } from '@/routes/settings'
 import { Route as TransactionsRoute } from '@/routes/transactions'
 
-// The Dashboard's RecurringDashboardSection renders a router Link to
-// /recurring; no router is mounted here, so Link is a plain anchor.
+// The Home feed renders a router Link to /transactions; no router is mounted
+// here, so Link is a plain anchor.
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()
   return {
@@ -83,9 +88,9 @@ vi.mock('@/lib/localDb', () => ({
 
 vi.mock('@/lib/auth', () => ({ getServerUser: vi.fn() }))
 
-// The Dashboard mounts InstallHintCard and the Settings page checks whether
-// account UI is visible; neither is under test here, and both must stay away
-// from navigator.matchMedia and Supabase in jsdom.
+// The Home attention row asks whether to show the install hint and the Settings
+// page checks whether account UI is visible; neither is under test here, and
+// both must stay away from navigator.matchMedia and Supabase in jsdom.
 vi.mock('@/lib/installHint', () => ({ shouldShowInstallHint: () => false }))
 vi.mock('@/lib/accountSession', () => ({
   ACCOUNT_SESSION_QUERY_KEY: ['account-session'],
@@ -229,6 +234,10 @@ describe('Dashboard query error', () => {
       () => vi.mocked(getAllCategories).mockRejectedValue(new Error('boom')),
     ],
     [
+      'income categories',
+      () => vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom')),
+    ],
+    [
       'expenses',
       () => vi.mocked(getExpensesForRange).mockRejectedValue(new Error('boom')),
     ],
@@ -250,7 +259,9 @@ describe('Dashboard query error', () => {
       renderPage(IndexRoute)
 
       await screen.findByTestId('query-error')
-      expect(screen.queryByTestId('dashboard-summary')).toBeNull()
+      expect(screen.queryByTestId('home-totals')).toBeNull()
+      expect(screen.queryByTestId('add-bar')).toBeNull()
+      expect(screen.queryByTestId('add-card')).toBeNull()
       expect(screen.getByTestId('query-error-retry')).toBeTruthy()
     },
   )
@@ -303,10 +314,30 @@ describe('Dashboard query error', () => {
     })
   })
 
+  it('renders query-error when the income categories fail, and Retry calls getAllIncomeCategories again', async () => {
+    vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom'))
+
+    renderPage(IndexRoute)
+
+    await screen.findByTestId('query-error')
+    expect(getAllIncomeCategories).toHaveBeenCalledTimes(1)
+    const expenseCategoryCalls = vi.mocked(getAllCategories).mock.calls.length
+
+    vi.mocked(getAllIncomeCategories).mockResolvedValue(INCOME_CATEGORIES)
+    fireEvent.click(screen.getByTestId('query-error-retry'))
+
+    await waitFor(() => {
+      expect(getAllIncomeCategories).toHaveBeenCalledTimes(2)
+    })
+    await screen.findByTestId('home-totals')
+    expect(screen.queryByTestId('query-error')).toBeNull()
+    expect(vi.mocked(getAllCategories).mock.calls.length).toBe(expenseCategoryCalls)
+  })
+
   it('shows no error block when every query, including recurring, succeeds', async () => {
     renderPage(IndexRoute)
 
-    await screen.findByTestId('dashboard-summary')
+    await screen.findByTestId('home-totals')
     await waitFor(() => {
       expect(getAllRecurring).toHaveBeenCalled()
     })

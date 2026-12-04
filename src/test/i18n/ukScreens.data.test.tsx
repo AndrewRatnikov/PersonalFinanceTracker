@@ -10,6 +10,10 @@
 // Settings: there is no tab bar any more. Without matchMedia the route renders
 // the phone layout, so /settings without a tab is the grouped index and
 // ?tab=<id> is a section page with its title.
+// Home: the add-first layout needs a window.matchMedia (phone: bar + sheet), so
+// the home tests install a fake and remove it again; every other screen keeps
+// running without matchMedia. ResizeObserver / scrollIntoView are stubbed for
+// the Radix category listbox.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -38,8 +42,8 @@ import type {
   RecurringItem,
 } from '@/lib/domain'
 import type { RateTable } from '@/lib/rates/types'
-import { setLang } from '@/i18n/core'
-import { formatAmount } from '@/i18n/format'
+import { plural, setLang } from '@/i18n/core'
+import { formatAmount, formatNumericDate } from '@/i18n/format'
 import { I18nProvider } from '@/i18n/react'
 import { getAppSettings, getCurrencySettings } from '@/lib/appSettings'
 import { useAccountSession, useAccountsVisible } from '@/lib/accountSession'
@@ -415,31 +419,84 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('dashboard in Ukrainian', () => {
-  it('has no English UI words, with грн amounts, banners and Quick Add', async () => {
+class FakeResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+describe('home in Ukrainian', () => {
+  beforeEach(() => {
+    // A phone: the (min-width: 1024px) query does not match.
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        dispatchEvent: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+      })),
+    })
+    window.history.replaceState(null, '')
+    vi.spyOn(window.history, 'back').mockImplementation(() => undefined)
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia')
+    vi.unstubAllGlobals()
+  })
+
+  async function openHome() {
     setVaultPhase('unlocked')
-
     renderRoute(IndexRoute)
+    await screen.findByTestId('home-totals')
+  }
 
-    await screen.findByTestId('dashboard-summary')
+  async function expandAttention() {
+    fireEvent.click(await screen.findByTestId('attention-toggle'))
     await screen.findByTestId('recovery-key-unconfirmed-banner')
     await screen.findByTestId('backup-reminder-banner')
     await screen.findByTestId('install-hint')
-    expect((await screen.findAllByTestId('recent-activity-item')).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByTestId('speed-entry-form')).toBeTruthy()
-    await screen.findByTestId('recurring-due')
+    await screen.findByTestId('recurring-due-row')
+  }
+
+  it('has no English UI words, with грн amounts, the attention row, the feed and the bar', async () => {
+    await openHome()
+    await expandAttention()
+
+    expect((await screen.findAllByTestId('home-feed-row')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByTestId('add-bar')).toBeTruthy()
+    expect(screen.getByTestId('add-bar-expense').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-bar-income').textContent).toMatch(CYRILLIC)
     expect(document.body.textContent).toContain('грн')
     expect(document.body.textContent).toMatch(/1\s250,50 грн/u)
+    expect(screen.getByTestId('home-totals').textContent).toMatch(CYRILLIC)
     expectUkrainianOnly()
   })
 
+  it('writes the attention count in Ukrainian and it equals the number of items', async () => {
+    await openHome()
+    await expandAttention()
+
+    const items = screen.getAllByTestId('attention-item')
+    const text = screen.getByTestId('attention-count').textContent
+    expect(text).toMatch(CYRILLIC)
+    expect(text).toBe(plural('dashboard.attention', items.length))
+  })
+
   it('translates the banners', async () => {
-    setVaultPhase('unlocked')
+    await openHome()
+    await expandAttention()
 
-    renderRoute(IndexRoute)
-
-    const recovery = await screen.findByTestId('recovery-key-unconfirmed-text')
-    const backup = await screen.findByTestId('backup-reminder-text')
+    const recovery = screen.getByTestId('recovery-key-unconfirmed-text')
+    const backup = screen.getByTestId('backup-reminder-text')
     for (const el of [
       recovery,
       backup,
@@ -455,15 +512,53 @@ describe('dashboard in Ukrainian', () => {
   })
 
   it('translates the recurring items that are due', async () => {
-    setVaultPhase('unlocked')
+    await openHome()
+    await expandAttention()
 
-    renderRoute(IndexRoute)
-
-    const due = await screen.findByTestId('recurring-due')
+    const due = screen.getByTestId('recurring-due-row')
     expect(due.textContent).toMatch(CYRILLIC)
     expect(due.textContent).toContain('Gym')
     expect(screen.getByTestId('recurring-due-add').textContent).toMatch(CYRILLIC)
     expect(screen.getByTestId('recurring-due-skip').textContent).toMatch(CYRILLIC)
+  })
+
+  it('the expense sheet has no English UI words and shows the date as numbers', async () => {
+    await openHome()
+
+    fireEvent.click(screen.getByTestId('add-bar-expense'))
+
+    await screen.findByTestId('add-sheet')
+    expect(screen.getByTestId('add-sheet-title').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-sheet-close').getAttribute('aria-label')).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-entry-description-toggle').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-entry-save').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-entry-date-value').textContent).toBe(
+      formatNumericDate(dayjs().format('YYYY-MM-DD'), 'uk'),
+    )
+    expectUkrainianOnly()
+  })
+
+  it('the income sheet has no English UI words', async () => {
+    await openHome()
+
+    fireEvent.click(screen.getByTestId('add-bar-income'))
+
+    await screen.findByTestId('add-sheet')
+    expect(screen.getByTestId('add-sheet-title').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-entry-save').textContent).toMatch(CYRILLIC)
+    expectUkrainianOnly()
+  })
+
+  it('the open category list has no English UI words', async () => {
+    await openHome()
+    fireEvent.click(screen.getByTestId('add-bar-expense'))
+    await screen.findByTestId('add-sheet')
+
+    fireEvent.click(screen.getByTestId('add-entry-category'))
+
+    await screen.findByTestId('add-entry-category-list')
+    expect(screen.getAllByTestId('add-entry-category-option')).toHaveLength(2)
+    expectUkrainianOnly()
   })
 })
 
