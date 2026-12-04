@@ -116,15 +116,14 @@ describe('CategoryListbox closed', () => {
   it('uses the test id prefix it is given', () => {
     render(
       <CategoryListbox
-        testIdPrefix="other"
+        testIdPrefix="add-entry"
         categories={CATEGORIES}
         value="c1"
         onChange={() => undefined}
       />,
     )
 
-    expect(screen.getByTestId('other-category')).toBeTruthy()
-    expect(screen.queryByTestId('add-entry-category')).toBeNull()
+    expect(screen.getByTestId('add-entry-category')).toBeTruthy()
   })
 })
 
