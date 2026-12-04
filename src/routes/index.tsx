@@ -1,34 +1,29 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { useEffect, useMemo, useState } from 'react'
 
-import type { CreateExpenseInput, QuickRepeat } from '@/lib/domain'
-import type { ExpenseDrawerInitial } from '@/lib/expenseDraft'
+import type { AddSheetState } from '@/components/index/AddEntryBar'
 import { useT } from '@/i18n'
 
-import { BackupReminderBanner } from '@/components/index/BackupReminderBanner'
-import DashboardSummarySection from '@/components/index/DashboardSummarySection'
+import { AddEntryBar } from '@/components/index/AddEntryBar'
+import { AddEntryCard } from '@/components/index/AddEntryCard'
+import { AttentionRow } from '@/components/index/AttentionRow'
 import { FamilyEmptyState } from '@/components/index/FamilyEmptyState'
-import { MemberSummaryCard } from '@/components/index/MemberSummaryCard'
-import RecentActivityList from '@/components/index/RecentActivityList'
-import RecurringDashboardSection from '@/components/index/RecurringDashboardSection'
-import { RecoveryKeyBanner } from '@/components/index/RecoveryKeyBanner'
-import { RepeatLastChips } from '@/components/index/RepeatLastChips'
-import SpeedEntryForm from '@/components/index/SpeedEntryForm'
-import { InstallHintCard } from '@/components/InstallHintCard'
+import { HomeFeed } from '@/components/index/HomeFeed'
+import { HomeTotals } from '@/components/index/HomeTotals'
 import LandingPage from '@/components/LandingPage'
 import PageShell from '@/components/PageShell'
 import PageContainer from '@/components/PageContainer'
 import { QueryErrorState } from '@/components/QueryErrorState'
-import { ExpenseDrawer } from '@/components/transactions/ExpenseDrawer'
-import { Card, CardContent } from '@/components/ui/card'
 import { computeDashboardSummary } from '@/lib/dashboardSummary'
 import { DEFAULT_MAIN_CURRENCY } from '@/lib/domain'
+import { PHONE_FEED_LIMIT, recentEntries, spentToday } from '@/lib/homeFeed'
+import { dueOccurrences } from '@/lib/recurrence'
 import { spaceQueryKey, useActiveSpace, useSpaceDb } from '@/lib/spaces/react'
 import { useSpaceSwitch } from '@/lib/spaces/switcher'
 import { useCurrencySettings } from '@/lib/useCurrencySettings'
+import { useWideLayout } from '@/lib/useWideLayout'
 import { useVaultSession } from '@/lib/vaultSession'
 
 export const Route = createFileRoute('/')({
@@ -41,14 +36,27 @@ function IndexRoute() {
   return phase === 'unlocked' ? <Dashboard /> : <LandingPage />
 }
 
+// Home, add first: phones get a fixed bottom bar that opens the add sheet;
+// from 1024 px the add form is an always-open card in the left column. The
+// attention row, totals and feed are one tree in phone order, placed with
+// lg:-only grid classes.
 function Dashboard() {
-  const queryClient = useQueryClient()
-  const { t, lang } = useT()
-  const [isPending, setIsPending] = useState(false)
-  // The repeat-last "…" / long-press opens the drawer here, prefilled (local
-  // state, not the URL: the user stays on the dashboard).
-  const [drawerInitial, setDrawerInitial] =
-    useState<ExpenseDrawerInitial | null>(null)
+  const { lang } = useT()
+  // null until the 1024 px query is known (no matchMedia, SSR): no add host.
+  const wide = useWideLayout()
+  // The phone add sheet: local state, never in the URL.
+  const [sheet, setSheet] = useState<AddSheetState | null>(null)
+  const [barHeight, setBarHeight] = useState(0)
+  // The Family empty state's "Add the first expense" on desktop.
+  const [focusRequest, setFocusRequest] = useState<number | undefined>(
+    undefined,
+  )
+
+  // Crossing to desktop discards an open sheet: the bar unmounts and the
+  // card starts empty.
+  useEffect(() => {
+    if (wide === true) setSheet(null)
+  }, [wide])
 
   const todayStr = dayjs().format('YYYY-MM-DD')
   const { from, to } = useMemo(
@@ -64,13 +72,20 @@ function Dashboard() {
 
   const spaceId = useActiveSpace()
   const db = useSpaceDb()
-  const { family, isFamily, directory } = useSpaceSwitch()
+  const { isFamily } = useSpaceSwitch()
 
   const categoriesQuery = useQuery({
     queryKey: spaceQueryKey(spaceId, 'categories'),
     queryFn: () => db.getAllCategories(),
   })
   const categories = categoriesQuery.data ?? []
+
+  // The income add form and the due items' names need these.
+  const incomeCategoriesQuery = useQuery({
+    queryKey: spaceQueryKey(spaceId, 'incomeCategories'),
+    queryFn: () => db.getAllIncomeCategories(),
+  })
+  const incomeCategories = incomeCategoriesQuery.data ?? []
 
   const expensesQuery = useQuery({
     queryKey: spaceQueryKey(spaceId, 'expenses', from, to),
@@ -90,6 +105,13 @@ function Dashboard() {
   })
   const budgets = budgetsQuery.data ?? []
 
+  // Due ask-mode occurrences go into the attention row.
+  const recurringQuery = useQuery({
+    queryKey: spaceQueryKey(spaceId, 'recurring'),
+    queryFn: () => db.getAllRecurring(),
+  })
+  const recurring = recurringQuery.data
+
   const currencySettingsQuery = useCurrencySettings()
   const mainCurrency =
     currencySettingsQuery.data?.mainCurrency ?? DEFAULT_MAIN_CURRENCY
@@ -99,9 +121,11 @@ function Dashboard() {
   // Never show default zeros for data that failed to load.
   const failedQueries = [
     categoriesQuery,
+    incomeCategoriesQuery,
     expensesQuery,
     incomeQuery,
     budgetsQuery,
+    recurringQuery,
   ].filter((q) => q.isError)
 
   const summary = useMemo(
@@ -119,42 +143,20 @@ function Dashboard() {
     [expenses, income, budgets, categories, mainCurrency, todayStr, lang],
   )
 
-  const addMutation = useMutation({
-    mutationFn: ({
-      data,
-      repeat,
-    }: {
-      data: CreateExpenseInput
-      repeat: QuickRepeat
-    }) =>
-      repeat === 'none'
-        ? db.addExpense(data)
-        : db.addRepeatingExpense(data, repeat),
-    onSuccess: (_saved, { repeat }) => {
-      queryClient.invalidateQueries({ queryKey: ['expenses'] })
-      // A repeat also created a recurring item.
-      if (repeat !== 'none') {
-        void queryClient.invalidateQueries({ queryKey: ['recurring'] })
-      }
-      toast.success(t('toasts.expenseSaved'))
-    },
-    onError: (error: any) => {
-      console.error('Failed to create expense:', error)
-      toast.error(t('toasts.expenseSaveFailed'))
-    },
-  })
-
-  const handleCreateExpense = async (
-    data: CreateExpenseInput,
-    repeat: QuickRepeat,
-  ) => {
-    setIsPending(true)
-    try {
-      await addMutation.mutateAsync({ data, repeat })
-    } finally {
-      setIsPending(false)
-    }
-  }
+  const today = useMemo(
+    () => spentToday(expenses, new Date(), mainCurrency),
+    // todayStr moves "today" when the day changes.
+    [expenses, mainCurrency, todayStr],
+  )
+  // The phone feed's 10; the desktop list shows the first 6 of them.
+  const recent = useMemo(
+    () => recentEntries(expenses, income, PHONE_FEED_LIMIT),
+    [expenses, income],
+  )
+  const due = useMemo(
+    () => dueOccurrences(recurring ?? [], todayStr),
+    [recurring, todayStr],
+  )
 
   if (failedQueries.length > 0) {
     return (
@@ -173,113 +175,98 @@ function Dashboard() {
   // data they describe exists.
   const isLoading = [
     categoriesQuery,
+    incomeCategoriesQuery,
     expensesQuery,
     incomeQuery,
     budgetsQuery,
+    recurringQuery,
     currencySettingsQuery,
   ].some((q) => q.isPending)
 
   if (isLoading) {
     return (
       <PageShell>
-        <PageContainer className="flex flex-col gap-8" aria-busy="true" />
+        <PageContainer className="flex flex-col gap-6" aria-busy="true" />
       </PageShell>
     )
   }
 
-  // Family: an empty space offers its first steps; otherwise this month by member.
+  // Family: an empty space offers its first steps in the feed's place.
   const familyEmpty = isFamily && expenses.length === 0 && income.length === 0
+
+  const handleAddFirst = () => {
+    if (wide === true) setFocusRequest((n) => (n ?? 0) + 1)
+    else if (wide === false) setSheet({ kind: 'expense', nonce: Date.now() })
+  }
 
   return (
     <PageShell>
-      <PageContainer data-testid="dashboard-page" className="flex flex-col gap-8">
-        <InstallHintCard />
-        <RecoveryKeyBanner />
-        <BackupReminderBanner />
-        {familyEmpty && <FamilyEmptyState onAddFirst={() => setDrawerInitial({})} />}
+      <PageContainer
+        data-testid="dashboard-page"
+        className="flex flex-col gap-6"
+        style={wide === false ? { paddingBottom: barHeight } : undefined}
+      >
         <div
           data-testid="dashboard-grid"
-          className="flex flex-col gap-8 lg:grid lg:grid-cols-3 lg:items-start"
+          className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8"
         >
+          {wide === true && (
+            <AddEntryCard
+              key={`add-card-${spaceId}`}
+              className="lg:col-start-1 lg:row-start-1"
+              expenseCategories={categories}
+              incomeCategories={incomeCategories}
+              expenses={expenses}
+              income={income}
+              mainCurrency={mainCurrency}
+              focusRequest={focusRequest}
+            />
+          )}
           <div
             data-testid="dashboard-side"
-            className="flex min-w-0 flex-col gap-8 lg:col-start-3 lg:row-start-1"
+            className="flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-start-1"
           >
-            <DashboardSummarySection
-              summary={summary}
+            <AttentionRow
+              due={due}
+              expenseCategories={categories}
+              incomeCategories={incomeCategories}
+              budgetWatch={summary.budgetWatch}
+              pendingCount={summary.pendingCount}
               fetchExchangeRates={fetchExchangeRates}
+              mainCurrency={mainCurrency}
             />
-            {isFamily && directory !== null && !familyEmpty && (
-              <MemberSummaryCard
-                expenses={expenses}
-                directory={directory}
+            <HomeTotals
+              variant={wide === true ? 'desktop' : 'phone'}
+              today={today}
+              month={summary.monthExpenses}
+              mainCurrency={mainCurrency}
+            />
+            {familyEmpty ? (
+              <FamilyEmptyState onAddFirst={handleAddFirst} />
+            ) : (
+              <HomeFeed
+                variant={wide === true ? 'list' : 'grouped'}
+                items={recent}
                 mainCurrency={mainCurrency}
               />
             )}
-            <RecurringDashboardSection today={todayStr} />
-          </div>
-          <div
-            data-testid="dashboard-main"
-            className="flex min-w-0 flex-col gap-8 lg:col-span-2 lg:col-start-1 lg:row-start-1"
-          >
-            <section data-testid="dashboard-quick-add">
-              <h2 className="text-xl font-bold mb-4">{t('dashboard.quickAdd.title')}</h2>
-              {isFamily && family !== null && (
-                <p
-                  data-testid="quick-add-space-cue"
-                  className="-mt-3 mb-4 text-sm font-medium text-primary"
-                >
-                  {t('space.adding', { name: family.name })}
-                </p>
-              )}
-              {categories.length > 0 ? (
-                <div className="flex flex-col gap-4">
-                  <RepeatLastChips
-                    key={`repeat-${spaceId}`}
-                    expenses={expenses}
-                    categories={categories}
-                    onCustomize={setDrawerInitial}
-                  />
-                  <SpeedEntryForm
-                    key={`quick-add-${spaceId}`}
-                    categories={categories}
-                    onSubmit={handleCreateExpense}
-                    isPending={isPending}
-                    defaultCurrency={mainCurrency}
-                    entries={expenses}
-                  />
-                </div>
-              ) : (
-                <Card className="border-dashed bg-transparent">
-                  <CardContent className="flex items-center justify-center py-10 text-muted-foreground">
-                    {t('dashboard.quickAdd.noCategories')}
-                  </CardContent>
-                </Card>
-              )}
-            </section>
-
-            <section>
-              <RecentActivityList
-                items={summary.recent}
-                mainCurrency={mainCurrency}
-              />
-            </section>
           </div>
         </div>
       </PageContainer>
 
-      <ExpenseDrawer
-        key={JSON.stringify(drawerInitial)}
-        mode="add"
-        open={drawerInitial !== null}
-        onOpenChange={(open) => {
-          if (!open) setDrawerInitial(null)
-        }}
-        initial={drawerInitial ?? undefined}
-        categories={categories}
-        mainCurrency={mainCurrency}
-        entries={expenses}
-      />
+      {wide === false && (
+        <AddEntryBar
+          key={`add-bar-${spaceId}`}
+          expenseCategories={categories}
+          incomeCategories={incomeCategories}
+          expenses={expenses}
+          income={income}
+          mainCurrency={mainCurrency}
+          sheet={sheet}
+          onSheetChange={setSheet}
+          onHeightChange={setBarHeight}
+        />
+      )}
     </PageShell>
   )
 }
