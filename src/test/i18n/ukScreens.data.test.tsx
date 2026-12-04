@@ -26,7 +26,7 @@ import {
 } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
 import type * as AppSettings from '@/lib/appSettings'
 import type * as BackupReminder from '@/lib/backupReminder'
@@ -203,7 +203,7 @@ const FORBIDDEN = /\b(Save|Cancel|Add|Delete|Settings|Income|Expenses)\b/
 // Everything a user can see or hear on the page: text plus the accessible
 // attributes.
 function visibleStrings(): Array<string> {
-  const strings = [document.body.textContent]
+  const strings: Array<string> = [document.body.textContent]
   for (const attribute of ['aria-label', 'placeholder', 'title', 'alt']) {
     document.body
       .querySelectorAll(`[${attribute}]`)
@@ -231,7 +231,7 @@ function renderUk(ui: ReactNode) {
 }
 
 function renderRoute(Route: { options: { component?: unknown } }) {
-  const Page = Route.options.component as React.ComponentType | undefined
+  const Page = Route.options.component as ComponentType | undefined
   if (!Page) throw new Error('route has no component')
   return renderUk(<Page />)
 }
