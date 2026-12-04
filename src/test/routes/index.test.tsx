@@ -759,7 +759,6 @@ describe('index route: adding on the phone', () => {
 
   it('Add expense opens the sheet; Save adds the expense, closes the sheet and refreshes the totals', async () => {
     const store: Array<Expense> = []
-    vi.mocked(getExpensesForRange).mockImplementation(() => Promise.resolve([...store]))
     vi.mocked(addExpense).mockImplementation((input) => {
       const saved = expenseOf({
         id: 'new1',
@@ -771,6 +770,8 @@ describe('index route: adding on the phone', () => {
       return Promise.resolve(saved)
     })
     await renderHome({ wide: false })
+    // renderHome resets the implementation, so install the store-backed one afterwards
+    vi.mocked(getExpensesForRange).mockImplementation(() => Promise.resolve([...store]))
     expect(screen.getByTestId('home-totals-today').textContent).toBe(money(0))
 
     fireEvent.click(screen.getByTestId('add-bar-expense'))

@@ -201,7 +201,7 @@ beforeEach(() => {
   setLang('en', { persist: false })
   vi.mocked(shouldShowInstallHint).mockReturnValue(false)
   vi.mocked(getAppSettings).mockResolvedValue(SETTINGS)
-  vi.mocked(updateAppSettings).mockResolvedValue(SETTINGS)
+  vi.mocked(updateAppSettings).mockResolvedValue(undefined)
   vi.mocked(getBackupReminderStatus).mockResolvedValue({
     show: false,
     daysSinceBackup: 3,
