@@ -54,9 +54,17 @@ export function AddEntryCard({
     setFocusPending(false)
   }, [focusPending, kind])
 
-  const tabs: Array<{ id: EntryKind; label: string }> = [
-    { id: 'expense', label: t('dashboard.expenseTab') },
-    { id: 'income', label: t('dashboard.incomeTab') },
+  const tabs: Array<{ id: EntryKind; label: string; testId: string }> = [
+    {
+      id: 'expense',
+      label: t('dashboard.expenseTab'),
+      testId: 'add-card-tab-expense',
+    },
+    {
+      id: 'income',
+      label: t('dashboard.incomeTab'),
+      testId: 'add-card-tab-income',
+    },
   ]
 
   return (
@@ -73,7 +81,7 @@ export function AddEntryCard({
                 key={tab.id}
                 type="button"
                 role="tab"
-                data-testid={`add-card-tab-${tab.id}`}
+                data-testid={tab.testId}
                 aria-selected={selected}
                 onClick={() => setKind(tab.id)}
                 className={cn(
