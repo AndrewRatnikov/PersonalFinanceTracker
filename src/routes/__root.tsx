@@ -20,6 +20,8 @@ import {
   DEFAULT_AUTO_LOCK_MINUTES,
   getAppSettings,
 } from '../lib/appSettings'
+import { ACCOUNT_SESSION_QUERY_KEY } from '../lib/accountSession'
+import { createBrowserSupabaseClient } from '../lib/supabase'
 import { isDecryptError } from '../lib/dataErrors'
 import { reportDataProblem } from '../lib/dataProblem'
 import { prepareUnlockedVault } from '../lib/localDb'
@@ -198,6 +200,30 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
   // Another tab locked the vault or removed all data.
   useEffect(() => connectOtherTabs(queryClient), [])
+
+  // On iOS, the OAuth flow opens in Safari (a separate context). When the user
+  // returns to the PWA after sign-in, the account-session query is stale
+  // (staleTime: Infinity) and never re-checks on its own. Two listeners fix it:
+  // 1. onAuthStateChange: the Supabase client detects the shared session cookie
+  //    when the page becomes active and fires SIGNED_IN; we invalidate the cache.
+  // 2. visibilitychange: re-check on every foreground transition so the UI
+  //    reflects the account even if Supabase doesn't fire the event.
+  useEffect(() => {
+    const supabase = createBrowserSupabaseClient()
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+      void queryClient.invalidateQueries({ queryKey: ACCOUNT_SESSION_QUERY_KEY })
+    })
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void queryClient.invalidateQueries({ queryKey: ACCOUNT_SESSION_QUERY_KEY })
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      subscription.unsubscribe()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
 
   // vault.ts has already unlocked localDb with the vault DEK. After every
   // unlock (new vault, password, recovery key, v1 migration): default expense
