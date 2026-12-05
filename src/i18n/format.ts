@@ -6,6 +6,7 @@
 import dayjs from 'dayjs'
 
 import { getLang, localeOf } from './core'
+import { UK_MONTH_FORMS } from './messages/uk'
 import type { Lang } from './lang'
 import type { Currency } from '../lib/domain'
 
@@ -121,4 +122,87 @@ export function formatTime(date: DateInput, lang: Lang = getLang()): string {
   if (lang === 'uk') return `${pad(hours)}:${minutes}`
   const hours12 = hours % 12 === 0 ? 12 : hours % 12
   return `${pad(hours12)}:${minutes} ${hours < 12 ? 'AM' : 'PM'}`
+}
+
+// Grammatical case of a month name inside a sentence. Only Ukrainian
+// distinguishes them; English uses the same long name for every form.
+export type MonthForm = 'nominative' | 'genitive' | 'accusative' | 'locative'
+
+// "November" / "November 2026" (en); "листопада", "листопад", "листопаді",
+// "жовтні 2026" (uk, from the per-case table in messages/uk.ts).
+export function formatMonthName(
+  date: DateInput,
+  form: MonthForm,
+  withYear = false,
+  lang: Lang = getLang(),
+): string {
+  const d = toDate(date)
+  const name =
+    lang === 'uk'
+      ? UK_MONTH_FORMS[form][d.getMonth()]
+      : new Intl.DateTimeFormat(localeOf(lang), { month: 'long' }).format(d)
+  return withYear ? `${name} ${d.getFullYear()}` : name
+}
+
+// "Nov" / "лист."
+export function formatMonthShort(date: DateInput, lang: Lang = getLang()): string {
+  return new Intl.DateTimeFormat(localeOf(lang), { month: 'short' }).format(toDate(date))
+}
+
+// "4 Nov", or "4 Nov 2026" with the year.
+function dayMonth(d: Date, withYear: boolean, lang: Lang): string {
+  const text = `${d.getDate()} ${formatMonthShort(d, lang)}`
+  return withYear ? `${text} ${d.getFullYear()}` : text
+}
+
+// "1–4 Nov" (one month, unspaced en dash), "4 Nov" (one day),
+// "1 Sep – 4 Dec" (spaced en dash). withYear adds the year once when both
+// dates share it ("1 Sep – 4 Dec 2026"), else to each ("15 Dec 2025 – 4 Jan 2026").
+export function formatDateRange(
+  from: DateInput,
+  to: DateInput,
+  withYear: boolean,
+  lang: Lang = getLang(),
+): string {
+  const a = toDate(from)
+  const b = toDate(to)
+  const sameYear = a.getFullYear() === b.getFullYear()
+  const yearSuffix = withYear ? ` ${b.getFullYear()}` : ''
+  if (sameYear && a.getMonth() === b.getMonth()) {
+    const month = formatMonthShort(b, lang)
+    const days = a.getDate() === b.getDate() ? `${b.getDate()}` : `${a.getDate()}–${b.getDate()}`
+    return `${days} ${month}${yearSuffix}`
+  }
+  if (sameYear || !withYear) {
+    return `${dayMonth(a, false, lang)} – ${dayMonth(b, false, lang)}${yearSuffix}`
+  }
+  return `${dayMonth(a, true, lang)} – ${dayMonth(b, true, lang)}`
+}
+
+// "Jan–Nov 2026"; "Dec 2025 – Nov 2026" across years; "Nov 2026" for one month.
+export function formatMonthRange(from: DateInput, to: DateInput, lang: Lang = getLang()): string {
+  const a = toDate(from)
+  const b = toDate(to)
+  const fromMonth = formatMonthShort(a, lang)
+  const toMonth = formatMonthShort(b, lang)
+  if (a.getFullYear() !== b.getFullYear()) {
+    return `${fromMonth} ${a.getFullYear()} – ${toMonth} ${b.getFullYear()}`
+  }
+  if (a.getMonth() === b.getMonth()) return `${toMonth} ${b.getFullYear()}`
+  return `${fromMonth}–${toMonth} ${b.getFullYear()}`
+}
+
+// "+12%", "−12%" (U+2212 minus), "0%".
+export function formatChangePercent(change: number, lang: Lang = getLang()): string {
+  const rounded = Math.round(change)
+  const digits = formatNumber(Math.abs(rounded), { maximumFractionDigits: 0 }, lang)
+  if (rounded > 0) return `+${digits}%`
+  if (rounded < 0) return `−${digits}%`
+  return `${digits}%`
+}
+
+// Share of a total (0–100): "37%", and "<1%" for anything above 0 and below 1.
+export function formatShare(share: number, lang: Lang = getLang()): string {
+  if (share > 0 && share < 1) return '<1%'
+  return `${formatNumber(Math.round(share), { maximumFractionDigits: 0 }, lang)}%`
 }
