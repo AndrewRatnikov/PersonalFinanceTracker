@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Option A, phone Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0a0a0a;background:#fff}
+a{color:#171717}a:hover{color:#404040}
+.lbl{font-size:12px;font-weight:500;color:#737373;text-transform:uppercase;letter-spacing:.06em}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e5e5e5}
+.ic{width:36px;height:36px;border-radius:999px;background:#f5f5f5;display:flex;align-items:center;justify-content:center;font-size:18px}
+.day{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:#737373;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #e5e5e5;padding-bottom:6px}
+</style>
+</helmet>
+<div style="width:375px;min-height:1240px;box-sizing:border-box;background:#fff">
+<header style="height:64px;border-bottom:1px solid #e5e5e5;display:flex;align-items:center;justify-content:space-between;padding:0 16px">
+<div style="font-size:20px;font-weight:700">MinimaSpend</div>
+<button type="button" aria-label="Menu" style="width:40px;height:40px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;font-size:18px">☰</button>
+</header>
+<main style="padding:24px 16px;display:flex;flex-direction:column;gap:24px">
+<section style="border:1px solid #e5e5e5;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:16px">
+<div role="tablist" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#f5f5f5;border-radius:10px;padding:4px">
+<button type="button" role="tab" aria-selected="true" style="min-height:40px;border:0;border-radius:8px;background:#fff;font:600 14px Inter;box-shadow:0 1px 2px rgba(0,0,0,.08)">Expense</button>
+<button type="button" role="tab" aria-selected="false" style="min-height:40px;border:0;border-radius:8px;background:transparent;font:600 14px Inter;color:#737373">Income</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:14px;font-weight:500">
+<span style="border:1px solid #e5e5e5;border-radius:999px;padding:10px 12px">☕ Coffee ₴85</span>
+<span style="border:1px solid #e5e5e5;border-radius:999px;padding:10px 12px">🚌 Transport ₴30</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<label class="lbl" for="amt">Amount</label>
+<div style="height:48px;border:1px solid #e5e5e5;border-radius:8px;display:flex;align-items:center;overflow:hidden">
+<input id="amt" placeholder="0.00" inputmode="decimal" style="flex:1;min-width:0;height:100%;border:0;padding:0 12px;font:700 24px Inter;outline:none">
+<button type="button" aria-label="Currency: UAH" aria-haspopup="listbox" style="height:36px;margin-right:6px;border:1px solid #e5e5e5;border-radius:999px;background:#f5f5f5;padding:0 12px;font:600 14px Inter">UAH ▾</button>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="lbl">Category</span>
+<button type="button" style="height:44px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;padding:0 12px;display:flex;align-items:center;justify-content:space-between;font:500 14px Inter"><span>🍔 Food</span><span style="color:#737373">▾</span></button>
+</div>
+<button type="button" style="min-height:44px;border:1px dashed #e5e5e5;border-radius:8px;background:#fff;padding:0 12px;text-align:left;font:400 14px Inter;color:#737373">+ Add description</button>
+<button type="button" style="min-height:44px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;padding:0 12px;display:flex;justify-content:space-between;align-items:center;font:400 14px Inter"><span style="color:#737373">Date</span><b style="font-weight:500">12/05/2026</b></button>
+<button type="button" style="height:48px;border:0;border-radius:8px;background:#171717;color:#fafafa;font:700 16px Inter">Save Expense</button>
+</section>
+<button type="button" style="display:flex;justify-content:space-between;align-items:center;border:1px solid #e5e5e5;border-radius:10px;background:#fff;padding:12px 16px;font:500 14px Inter;text-align:left">2 things need your attention <span>›</span></button>
+<section style="display:flex;justify-content:space-between;align-items:flex-end">
+<div><div style="font-size:14px;color:#737373">Today</div><div style="font-size:30px;font-weight:700">₴535.00</div></div>
+<div style="text-align:right"><div style="font-size:14px;color:#737373">This month</div><div style="font-size:18px;font-weight:600">₴18,240.50</div></div>
+</section>
+<section style="display:flex;flex-direction:column;gap:16px">
+<div>
+<div class="day"><span>Today</span><span>₴535.00</span></div>
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ic">☕</span><div><div style="font-size:14px;font-weight:500">Coffee</div><div style="font-size:12px;color:#737373">09:12</div></div></div><b style="font-size:14px">-₴85.00</b></div>
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ic">🍔</span><div><div style="font-size:14px;font-weight:500">Food</div><div style="font-size:12px;color:#737373">08:40</div></div></div><b style="font-size:14px">-₴420.00</b></div>
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ic">🚌</span><div><div style="font-size:14px;font-weight:500">Transport</div><div style="font-size:12px;color:#737373">08:05</div></div></div><b style="font-size:14px">-₴30.00</b></div>
+</div>
+<div>
+<div class="day"><span>Yesterday</span><span>₴350.00</span></div>
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ic">💼</span><div><div style="font-size:14px;font-weight:500">Salary</div><div style="font-size:12px;color:#737373">18:00</div></div></div><b style="font-size:14px;color:#059669">+₴42,000.00</b></div>
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ic">🎬</span><div><div style="font-size:14px;font-weight:500">Entertainment</div><div style="font-size:12px;color:#737373">20:30</div></div></div><b style="font-size:14px">-₴350.00</b></div>
+</div>
+<a href="#" style="font-size:14px;font-weight:500">All transactions</a>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":375,"height":1240}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

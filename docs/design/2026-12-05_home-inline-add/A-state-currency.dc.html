@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Option A, currency menu open</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0a0a0a;background:#fff}
+.lbl{font-size:12px;font-weight:500;color:#737373;text-transform:uppercase;letter-spacing:.06em}
+.opt{min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-radius:6px;font:600 14px Inter;border:0;background:transparent;width:100%;text-align:left}
+</style>
+</helmet>
+<div style="width:375px;height:812px;box-sizing:border-box;background:#fff;position:relative;overflow:hidden">
+<header style="height:64px;border-bottom:1px solid #e5e5e5;display:flex;align-items:center;justify-content:space-between;padding:0 16px">
+<div style="font-size:20px;font-weight:700">MinimaSpend</div>
+<button type="button" aria-label="Menu" style="width:40px;height:40px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;font-size:18px">☰</button>
+</header>
+<main style="padding:24px 16px">
+<section style="border:1px solid #e5e5e5;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:16px">
+<div role="tablist" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#f5f5f5;border-radius:10px;padding:4px">
+<button type="button" role="tab" aria-selected="true" style="min-height:40px;border:0;border-radius:8px;background:#fff;font:600 14px Inter;box-shadow:0 1px 2px rgba(0,0,0,.08)">Expense</button>
+<button type="button" role="tab" aria-selected="false" style="min-height:40px;border:0;border-radius:8px;background:transparent;font:600 14px Inter;color:#737373">Income</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;position:relative">
+<label class="lbl" for="amt">Amount</label>
+<div style="height:48px;border:1px solid #e5e5e5;border-radius:8px;display:flex;align-items:center;overflow:hidden">
+<input id="amt" value="85" inputmode="decimal" style="flex:1;min-width:0;height:100%;border:0;padding:0 12px;font:700 24px Inter;outline:none">
+<button type="button" aria-label="Currency: UAH" aria-haspopup="listbox" aria-expanded="true" style="height:36px;margin-right:6px;border:1px solid #a3a3a3;border-radius:999px;background:#e5e5e5;padding:0 12px;font:600 14px Inter">UAH ▴</button>
+</div>
+<div role="listbox" aria-label="Currency" style="position:absolute;right:0;top:80px;width:150px;background:#fff;border:1px solid #e5e5e5;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:4px;z-index:2">
+<button type="button" role="option" aria-selected="true" class="opt" style="background:#f5f5f5">UAH <span>✓</span></button>
+<button type="button" role="option" aria-selected="false" class="opt">USD</button>
+<button type="button" role="option" aria-selected="false" class="opt">EUR</button>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="lbl">Category</span>
+<button type="button" style="height:44px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;padding:0 12px;display:flex;align-items:center;justify-content:space-between;font:500 14px Inter"><span>☕ Coffee</span><span style="color:#737373">▾</span></button>
+</div>
+<button type="button" style="min-height:44px;border:1px dashed #e5e5e5;border-radius:8px;background:#fff;padding:0 12px;text-align:left;font:400 14px Inter;color:#737373">+ Add description</button>
+<button type="button" style="min-height:44px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;padding:0 12px;display:flex;justify-content:space-between;align-items:center;font:400 14px Inter"><span style="color:#737373">Date</span><b style="font-weight:500">12/05/2026</b></button>
+<button type="button" style="height:48px;border:0;border-radius:8px;background:#171717;color:#fafafa;font:700 16px Inter">Save Expense</button>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":375,"height":812}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
