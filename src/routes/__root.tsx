@@ -88,7 +88,11 @@ export const Route = createRootRoute({
       },
       {
         name: 'viewport',
-        content: 'width=device-width, initial-scale=1',
+        // viewport-fit=cover makes env(safe-area-inset-*) non-zero on iOS, so
+        // the fixed bottom bars clear the home indicator; resizes-content
+        // lifts the page above the Android keyboard.
+        content:
+          'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content',
       },
       {
         title: translate(loaderData?.lang ?? 'en', 'landing.metaTitle'),
