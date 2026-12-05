@@ -1,6 +1,8 @@
-// No CONTRACT_GAPs: the new dashboard keys and their en / uk text are specified
-// in the Interface Contract (Copy). The uk plural forms are checked through
-// Intl.PluralRules categories (1 one, 2 few, 5 many, 1.5 other).
+// No CONTRACT_GAPs: the dashboard keys and their en / uk text are specified in the
+// Interface Contract (Copy). dashboard.addExpense, dashboard.addIncome and
+// dashboard.closeSheet are removed from both catalogs (the phone bar and sheet
+// are gone); the currency pill reuses common.currency. The uk plural forms are
+// checked through Intl.PluralRules categories (1 one, 2 few, 5 many, 1.5 other).
 
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -18,8 +20,6 @@ function lookup(catalog: unknown, key: string): unknown {
 }
 
 const TEXT: Array<[string, string, string]> = [
-  ['dashboard.addExpense', 'Add expense', 'Додати витрату'],
-  ['dashboard.addIncome', 'Add income', 'Додати дохід'],
   ['dashboard.addDescription', 'Add description', 'Додати опис'],
   ['dashboard.today', 'Today', 'Сьогодні'],
   ['dashboard.yesterday', 'Yesterday', 'Вчора'],
@@ -27,9 +27,11 @@ const TEXT: Array<[string, string, string]> = [
   ['dashboard.spentThisMonth', 'Spent this month', 'Витрачено цього місяця'],
   ['dashboard.expenseTab', 'Expense', 'Витрата'],
   ['dashboard.incomeTab', 'Income', 'Дохід'],
-  ['dashboard.closeSheet', 'Close', 'Закрити'],
   ['dashboard.allTransactions', 'All transactions', 'Усі операції'],
+  ['common.currency', 'Currency', 'Валюта'],
 ]
+
+const REMOVED = ['dashboard.addExpense', 'dashboard.addIncome', 'dashboard.closeSheet']
 
 afterEach(() => {
   setLang('en', { persist: false })
@@ -46,8 +48,25 @@ describe('home copy keys', () => {
   })
 
   it('translate returns the text of the language asked for', () => {
-    expect(translate('en', 'dashboard.addExpense')).toBe('Add expense')
-    expect(translate('uk', 'dashboard.addExpense')).toBe('Додати витрату')
+    expect(translate('en', 'dashboard.addDescription')).toBe('Add description')
+    expect(translate('uk', 'dashboard.addDescription')).toBe('Додати опис')
+  })
+})
+
+describe('removed home copy keys', () => {
+  it.each(REMOVED)('%s is gone from the English catalog', (key) => {
+    expect(lookup(en, key)).toBeUndefined()
+  })
+
+  it.each(REMOVED)('%s is gone from the Ukrainian catalog', (key) => {
+    expect(lookup(uk, key)).toBeUndefined()
+  })
+
+  it('keeps the other dashboard keys the card uses', () => {
+    for (const key of ['dashboard.expenseTab', 'dashboard.incomeTab', 'dashboard.addDescription']) {
+      expect(lookup(en, key), key).toBeTypeOf('string')
+      expect(lookup(uk, key), key).toBeTypeOf('string')
+    }
   })
 })
 

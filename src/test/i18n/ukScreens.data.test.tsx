@@ -10,10 +10,10 @@
 // Settings: there is no tab bar any more. Without matchMedia the route renders
 // the phone layout, so /settings without a tab is the grouped index and
 // ?tab=<id> is a section page with its title.
-// Home: the add-first layout needs a window.matchMedia (phone: bar + sheet), so
-// the home tests install a fake and remove it again; every other screen keeps
-// running without matchMedia. ResizeObserver / scrollIntoView are stubbed for
-// the Radix category listbox.
+// Home: the inline add card needs a window.matchMedia (phone: the card with the
+// phone fields, no bar and no sheet), so the home tests install a fake and
+// remove it again; every other screen keeps running without matchMedia.
+// ResizeObserver / scrollIntoView are stubbed for the Radix category listbox.
 // Analytics: the redesigned page reads getAllExpenses, getAllIncome and
 // getAllBudgets (not getExpensesForRange) and settles on analytics-summary /
 // analytics-where; the empty period settles on analytics-empty. The category
@@ -472,14 +472,17 @@ describe('home in Ukrainian', () => {
     await screen.findByTestId('recurring-due-row')
   }
 
-  it('has no English UI words, with грн amounts, the attention row, the feed and the bar', async () => {
+  it('has no English UI words, with грн amounts, the attention row, the feed and the add card', async () => {
     await openHome()
     await expandAttention()
 
     expect((await screen.findAllByTestId('home-feed-row')).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByTestId('add-bar')).toBeTruthy()
-    expect(screen.getByTestId('add-bar-expense').textContent).toMatch(CYRILLIC)
-    expect(screen.getByTestId('add-bar-income').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-card')).toBeTruthy()
+    expect(screen.getByTestId('add-card-tab-expense').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-card-tab-income').textContent).toMatch(CYRILLIC)
+    for (const id of ['add-bar', 'add-bar-expense', 'add-bar-income', 'add-sheet']) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
     expect(document.body.textContent).toContain('грн')
     expect(document.body.textContent).toMatch(/1\s250,50 грн/u)
     expect(screen.getByTestId('home-totals').textContent).toMatch(CYRILLIC)
@@ -527,42 +530,49 @@ describe('home in Ukrainian', () => {
     expect(screen.getByTestId('recurring-due-skip').textContent).toMatch(CYRILLIC)
   })
 
-  it('the expense sheet has no English UI words and shows the date as numbers', async () => {
+  it('the phone add card has no English UI words, a Ukrainian currency pill and the date as numbers', async () => {
     await openHome()
 
-    fireEvent.click(screen.getByTestId('add-bar-expense'))
-
-    await screen.findByTestId('add-sheet')
-    expect(screen.getByTestId('add-sheet-title').textContent).toMatch(CYRILLIC)
-    expect(screen.getByTestId('add-sheet-close').getAttribute('aria-label')).toMatch(CYRILLIC)
     expect(screen.getByTestId('add-entry-description-toggle').textContent).toMatch(CYRILLIC)
     expect(screen.getByTestId('add-entry-save').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-entry-currency-pill').getAttribute('aria-label')).toBe(
+      'Валюта: UAH',
+    )
+    expect(screen.queryByTestId('add-entry-currency')).toBeNull()
     expect(screen.getByTestId('add-entry-date-value').textContent).toBe(
       formatNumericDate(dayjs().format('YYYY-MM-DD'), 'uk'),
     )
     expectUkrainianOnly()
   })
 
-  it('the income sheet has no English UI words', async () => {
+  it('the Income tab of the add card has no English UI words', async () => {
     await openHome()
 
-    fireEvent.click(screen.getByTestId('add-bar-income'))
+    fireEvent.click(screen.getByTestId('add-card-tab-income'))
 
-    await screen.findByTestId('add-sheet')
-    expect(screen.getByTestId('add-sheet-title').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('add-card-tab-income').getAttribute('aria-selected')).toBe('true')
     expect(screen.getByTestId('add-entry-save').textContent).toMatch(CYRILLIC)
     expectUkrainianOnly()
   })
 
   it('the open category list has no English UI words', async () => {
     await openHome()
-    fireEvent.click(screen.getByTestId('add-bar-expense'))
-    await screen.findByTestId('add-sheet')
 
     fireEvent.click(screen.getByTestId('add-entry-category'))
 
     await screen.findByTestId('add-entry-category-list')
     expect(screen.getAllByTestId('add-entry-category-option')).toHaveLength(2)
+    expectUkrainianOnly()
+  })
+
+  it('the open currency list has a Ukrainian name and no English UI words', async () => {
+    await openHome()
+
+    fireEvent.click(screen.getByTestId('add-entry-currency-pill'))
+
+    const list = screen.getByTestId('add-entry-currency-list')
+    expect(list.getAttribute('aria-label')).toBe('Валюта')
+    expect(screen.getAllByTestId('add-entry-currency-option')).toHaveLength(3)
     expectUkrainianOnly()
   })
 })

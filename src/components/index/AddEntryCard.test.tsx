@@ -1,13 +1,22 @@
-// No CONTRACT_GAPs: AddEntryCard props and test ids (add-card, the two tabs,
-// the embedded add-entry-* ids and repeat-last-row) are specified in the
-// Interface Contract (Component: AddEntryCard).
+// No CONTRACT_GAPs: AddEntryCard props (layout, ref with AddEntryCardHandle), its
+// test ids (add-card, the two tabs, the embedded add-entry-* ids and
+// repeat-last-row) and behaviour are specified in the plan (Approach 5) and the
+// Interface Contract (Component: AddEntryCard). focusRequest is gone; the ref
+// handle replaces it.
 //
 // The card writes through useSpaceDb() at call time, so '@/lib/localDb' is
 // mocked. The category listbox may use a Radix Popover, so ResizeObserver and
 // scrollIntoView are stubbed. Link is a plain anchor (income no-categories).
+// "Inside the gesture" is checked by reading document.activeElement from a
+// second listener on the same event, which runs before the act() scope of
+// fireEvent flushes any effect; a focus() in an effect or a timer is not seen.
+// The renderCard default is the desktop layout (the original card tests); the
+// phone cases pass layout: 'phone'.
 
+import { createRef } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -21,10 +30,12 @@ import type { ReactNode } from 'react'
 
 import type { Category, Expense } from '@/lib/domain'
 import type { ActiveSpaceState } from '@/lib/spaces/switcher'
+import type { AddEntryCardHandle } from '@/components/index/AddEntryCard'
 import { setLang, translate } from '@/i18n/core'
 import { addExpense, addIncome } from '@/lib/localDb'
 import { SpaceSwitchProvider } from '@/lib/spaces/switcher'
 import { AddEntryCard } from '@/components/index/AddEntryCard'
+import { LONG_PRESS_MS } from '@/components/index/RepeatLastChips'
 
 const switchTo = vi.hoisted(() => vi.fn())
 
@@ -77,6 +88,13 @@ const TAXI: Expense = {
   description: 'Taxi',
   createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
 }
+const BREAD: Expense = {
+  id: 'x3',
+  amount: 12,
+  currency: 'UAH',
+  categoryId: 'c1',
+  createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+}
 
 type CardProps = React.ComponentProps<typeof AddEntryCard>
 
@@ -90,6 +108,7 @@ function renderCard(
   const tree = (next: Partial<CardProps>) => {
     const card = (
       <AddEntryCard
+        layout="desktop"
         expenseCategories={[FOOD, COFFEE]}
         incomeCategories={[SALARY, GIFTS]}
         expenses={[]}
@@ -128,6 +147,33 @@ function pickCategory(id: string) {
   fireEvent.click(option)
 }
 
+// Runs `run` as the handler of a native click and returns document.activeElement
+// as seen by the next listener on the same event.
+function inGesture(run: () => void): Element | null {
+  const button = document.createElement('button')
+  document.body.append(button)
+  let seen = null as Element | null
+  button.addEventListener('click', run)
+  button.addEventListener('click', () => {
+    seen = document.activeElement
+  })
+  fireEvent.click(button)
+  button.remove()
+  return seen
+}
+
+// document.activeElement as seen by a listener on the document during the event.
+function activeElementDuringDispatch(type: string, fire: () => void): Element | null {
+  let seen = null as Element | null
+  const listener = () => {
+    seen = document.activeElement
+  }
+  document.addEventListener(type, listener, { once: true })
+  fire()
+  document.removeEventListener(type, listener)
+  return seen
+}
+
 class FakeResizeObserver {
   observe() {}
   unobserve() {}
@@ -152,6 +198,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -169,8 +217,8 @@ describe('AddEntryCard: structure', () => {
     expect(incomeTab().textContent).toContain(translate('en', 'dashboard.incomeTab'))
   })
 
-  it('holds the card form: no date row, an always-visible description, expense categories', () => {
-    renderCard()
+  it('holds the desktop form: no date row, an always-visible description, expense categories', () => {
+    renderCard({ layout: 'desktop' })
 
     const card = screen.getByTestId('add-card')
     expect(within(card).getByTestId('add-entry-form')).toBeTruthy()
@@ -187,6 +235,14 @@ describe('AddEntryCard: structure', () => {
     const classes = screen.getByTestId('add-card').className.split(/\s+/)
     expect(classes).toContain('lg:col-start-1')
     expect(classes).toContain('lg:row-start-1')
+  })
+
+  it('does not clip the currency list: overflow is visible, not hidden', () => {
+    renderCard({ layout: 'phone' })
+
+    const classes = screen.getByTestId('add-card').className.split(/\s+/)
+    expect(classes).toContain('overflow-visible')
+    expect(classes).not.toContain('overflow-hidden')
   })
 
   it('writes the tabs in Ukrainian', () => {
@@ -207,6 +263,60 @@ describe('AddEntryCard: structure', () => {
     renderCard()
 
     expect(expenseTab().getAttribute('aria-selected')).toBe('true')
+  })
+})
+
+describe('AddEntryCard: the layout prop', () => {
+  it('phone: the pill inside Amount, collapsed description, Date row, no CurrencyPicker row', () => {
+    renderCard({ layout: 'phone' })
+
+    const card = screen.getByTestId('add-card')
+    expect(within(card).getByTestId('add-entry-currency-pill').getAttribute('aria-label')).toBe(
+      'Currency: UAH',
+    )
+    expect(amountInput().parentElement?.contains(screen.getByTestId('add-entry-currency-pill'))).toBe(
+      true,
+    )
+    expect(screen.getByTestId('add-entry-description-toggle')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-description')).toBeNull()
+    expect(screen.getByTestId('add-entry-date-toggle')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-currency')).toBeNull()
+  })
+
+  it('desktop: the CurrencyPicker row and an open description, no pill, no Date row', () => {
+    renderCard({ layout: 'desktop' })
+
+    expect(screen.getByTestId('add-entry-currency')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-currency-pill')).toBeNull()
+    expect(descriptionInput()).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-date-toggle')).toBeNull()
+  })
+
+  it('switching the layout prop swaps the fields', () => {
+    const { rerenderWith } = renderCard({ layout: 'desktop' })
+    expect(screen.queryByTestId('add-entry-currency-pill')).toBeNull()
+
+    rerenderWith({ layout: 'phone' })
+
+    expect(screen.getByTestId('add-entry-currency-pill')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-currency')).toBeNull()
+  })
+
+  it.each(['phone', 'desktop'] as const)('%s: nothing is focused on mount', (layout) => {
+    renderCard({ layout })
+
+    expect(document.activeElement).not.toBe(amountInput())
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('phone: the income tab keeps the phone fields', () => {
+    renderCard({ layout: 'phone' })
+
+    fireEvent.click(incomeTab())
+
+    expect(screen.getByTestId('add-entry-currency-pill')).toBeTruthy()
+    expect(categoryTrigger().textContent).toContain('Salary')
+    expect(saveButton().textContent).toContain(translate('en', 'income.save'))
   })
 })
 
@@ -255,8 +365,8 @@ describe('AddEntryCard: switching Expense and Income', () => {
     expect(screen.queryByTestId('repeat-last-row')).toBeNull()
   })
 
-  it('places the chips under the tabs and above the Amount', () => {
-    renderCard({ expenses: [LUNCH] })
+  it.each(['phone', 'desktop'] as const)('%s: places the chips under the tabs and above the Amount', (layout) => {
+    renderCard({ layout, expenses: [LUNCH] })
 
     const row = screen.getByTestId('repeat-last-row')
     const before = (a: HTMLElement, b: HTMLElement) =>
@@ -291,6 +401,28 @@ describe('AddEntryCard: saving', () => {
     expect(vi.mocked(toast.success).mock.calls[0][0]).toBe(
       translate('en', 'toasts.expenseSaved'),
     )
+  })
+
+  it('phone: saves, clears, collapses the description and closes the keyboard', async () => {
+    renderCard({ layout: 'phone' })
+    fireEvent.change(amountInput(), { target: { value: '12' } })
+    fireEvent.click(screen.getByTestId('add-entry-description-toggle'))
+    fireEvent.change(descriptionInput(), { target: { value: 'Latte' } })
+    act(() => amountInput().focus())
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(addExpense).mock.calls[0][0]).toMatchObject({
+      amount: 12,
+      description: 'Latte',
+    })
+    await waitFor(() => expect(amountInput().value).toBe(''))
+    expect(screen.queryByTestId('add-entry-description')).toBeNull()
+    expect(screen.getByTestId('add-entry-description-toggle')).toBeTruthy()
+    expect(document.activeElement).not.toBe(amountInput())
+    expect(screen.getByTestId('add-card')).toBeTruthy()
+    expect(expenseTab().getAttribute('aria-selected')).toBe('true')
   })
 
   it('saves income through addIncome and keeps the Income tab', async () => {
@@ -334,6 +466,18 @@ describe('AddEntryCard: saving', () => {
     renderCard({}, { readOnly: true })
     fireEvent.change(amountInput(), { target: { value: '5' } })
     expect(saveButton().disabled).toBe(true)
+  })
+
+  it('phone, read-only: the pill is disabled but the tabs still work', () => {
+    renderCard({ layout: 'phone' }, { readOnly: true })
+
+    expect(screen.getByTestId<HTMLButtonElement>('add-entry-currency-pill').disabled).toBe(true)
+    expect(amountInput().disabled).toBe(true)
+    expect(incomeTab().hasAttribute('disabled')).toBe(false)
+
+    fireEvent.click(incomeTab())
+
+    expect(incomeTab().getAttribute('aria-selected')).toBe('true')
   })
 
   it('shows the Family cue in a Family only', () => {
@@ -393,32 +537,186 @@ describe('AddEntryCard: Repeat last chip "…"', () => {
       description: 'Lunch',
     })
   })
+
+  it('phone: fills the card, then Amount has focus inside the same click', () => {
+    renderCard({ layout: 'phone', expenses: [LUNCH, TAXI] })
+    fireEvent.change(amountInput(), { target: { value: '999' } })
+    const more = screen.getAllByTestId('repeat-last-more')[1]
+
+    const seen = activeElementDuringDispatch('click', () => fireEvent.click(more))
+
+    expect(seen).toBe(amountInput())
+    expect(amountInput().value).toBe('99')
+    expect(descriptionInput().value).toBe('Taxi')
+    expect(categoryTrigger().textContent).toContain('Coffee')
+    expect(addExpense).not.toHaveBeenCalled()
+  })
+
+  it('phone: opens the description row only for a chip that has a description', () => {
+    renderCard({ layout: 'phone', expenses: [LUNCH, BREAD] })
+
+    fireEvent.click(screen.getAllByTestId('repeat-last-more')[0])
+    expect(descriptionInput().value).toBe('Lunch')
+    expect(screen.queryByTestId('add-entry-description-toggle')).toBeNull()
+
+    fireEvent.click(screen.getAllByTestId('repeat-last-more')[1])
+    expect(amountInput().value).toBe('12')
+    expect(screen.queryByTestId('add-entry-description')).toBeNull()
+    expect(screen.getByTestId('add-entry-description-toggle')).toBeTruthy()
+  })
+
+  it('desktop: fills the card and moves no focus', () => {
+    renderCard({ layout: 'desktop', expenses: [LUNCH] })
+    const more = screen.getByTestId('repeat-last-more')
+
+    const seen = activeElementDuringDispatch('click', () => fireEvent.click(more))
+
+    expect(amountInput().value).toBe('30')
+    expect(seen).not.toBe(amountInput())
+    expect(document.activeElement).not.toBe(amountInput())
+  })
 })
 
-describe('AddEntryCard: focusRequest', () => {
-  it('switches to Expense and focuses the Amount when the request changes', async () => {
-    const { rerenderWith } = renderCard()
+describe('AddEntryCard: Repeat last chip long press', () => {
+  function longPress(layout: 'phone' | 'desktop') {
+    renderCard({ layout, expenses: [LUNCH, TAXI] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const chip = screen.getAllByTestId('repeat-last-chip')[1]
+    fireEvent.pointerDown(chip)
+    act(() => {
+      vi.advanceTimersByTime(LONG_PRESS_MS)
+    })
+  }
+
+  it('phone: the timer fills the card but moves no focus', () => {
+    longPress('phone')
+
+    expect(amountInput().value).toBe('99')
+    expect(descriptionInput().value).toBe('Taxi')
+    expect(categoryTrigger().textContent).toContain('Coffee')
+    expect(document.activeElement).not.toBe(amountInput())
+    expect(addExpense).not.toHaveBeenCalled()
+  })
+
+  it('phone: the pointerup that ends the press focuses Amount inside that event', () => {
+    longPress('phone')
+    const chip = screen.getAllByTestId('repeat-last-chip')[1]
+
+    const seen = activeElementDuringDispatch('pointerup', () => fireEvent.pointerUp(chip))
+
+    expect(seen).toBe(amountInput())
+    expect(document.activeElement).toBe(amountInput())
+  })
+
+  it('phone: a short press does not focus Amount', () => {
+    renderCard({ layout: 'phone', expenses: [LUNCH] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const chip = screen.getByTestId('repeat-last-chip')
+
+    fireEvent.pointerDown(chip)
+    act(() => {
+      vi.advanceTimersByTime(LONG_PRESS_MS - 100)
+    })
+    fireEvent.pointerUp(chip)
+
+    expect(document.activeElement).not.toBe(amountInput())
+    expect(amountInput().value).toBe('')
+  })
+
+  it('desktop: fills the card and moves no focus, also on pointerup', () => {
+    longPress('desktop')
+    const chip = screen.getAllByTestId('repeat-last-chip')[1]
+
+    fireEvent.pointerUp(chip)
+
+    expect(amountInput().value).toBe('99')
+    expect(descriptionInput().value).toBe('Taxi')
+    expect(document.activeElement).not.toBe(amountInput())
+  })
+})
+
+describe('AddEntryCard: the startExpense handle', () => {
+  it('exposes startExpense through the ref', () => {
+    const handle = createRef<AddEntryCardHandle>()
+
+    renderCard({ ref: handle })
+
+    expect(typeof handle.current?.startExpense).toBe('function')
+  })
+
+  it('phone: switches to Expense, scrolls the card into view and focuses Amount inside the gesture', () => {
+    const handle = createRef<AddEntryCardHandle>()
+    const scrolled: Array<{ element: Element; options: unknown }> = []
+    Element.prototype.scrollIntoView = vi.fn(function (
+      this: Element,
+      options?: boolean | ScrollIntoViewOptions,
+    ) {
+      scrolled.push({ element: this, options })
+    })
+    const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus')
+    renderCard({ layout: 'phone', ref: handle })
     fireEvent.click(incomeTab())
     expect(incomeTab().getAttribute('aria-selected')).toBe('true')
 
-    rerenderWith({ focusRequest: 1 })
+    const seen = inGesture(() => handle.current?.startExpense())
 
-    await waitFor(() => expect(expenseTab().getAttribute('aria-selected')).toBe('true'))
-    await waitFor(() => expect(document.activeElement).toBe(amountInput()))
+    expect(seen).toBe(amountInput())
+    expect(expenseTab().getAttribute('aria-selected')).toBe('true')
+    expect(scrolled).toHaveLength(1)
+    expect(scrolled[0].element).toBe(screen.getByTestId('add-card'))
+    expect(scrolled[0].options).toEqual({ block: 'start' })
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
   })
 
-  it('reacts again to the next nonce', async () => {
-    const { rerenderWith } = renderCard({ focusRequest: 1 })
-    await waitFor(() => expect(document.activeElement).toBe(amountInput()))
+  it('desktop: switches to Expense and focuses Amount inside the gesture, without scrolling', () => {
+    const handle = createRef<AddEntryCardHandle>()
+    renderCard({ layout: 'desktop', ref: handle })
     fireEvent.click(incomeTab())
 
-    rerenderWith({ focusRequest: 2 })
+    const seen = inGesture(() => handle.current?.startExpense())
 
-    await waitFor(() => expect(expenseTab().getAttribute('aria-selected')).toBe('true'))
+    expect(seen).toBe(amountInput())
+    expect(expenseTab().getAttribute('aria-selected')).toBe('true')
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
   })
 
-  it('does not steal focus without a request', () => {
-    renderCard()
+  it('works from the Expense tab too', () => {
+    const handle = createRef<AddEntryCardHandle>()
+    renderCard({ layout: 'phone', ref: handle })
+
+    const seen = inGesture(() => handle.current?.startExpense())
+
+    expect(seen).toBe(amountInput())
+    expect(expenseTab().getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('keeps what was typed', () => {
+    const handle = createRef<AddEntryCardHandle>()
+    renderCard({ layout: 'phone', ref: handle })
+    fireEvent.change(amountInput(), { target: { value: '42' } })
+
+    inGesture(() => handle.current?.startExpense())
+
+    expect(amountInput().value).toBe('42')
+  })
+
+  it.each(['phone', 'desktop'] as const)('%s: with no expense categories it switches the tab and focuses nothing', (layout) => {
+    const handle = createRef<AddEntryCardHandle>()
+    renderCard({ layout, expenseCategories: [], ref: handle })
+    fireEvent.click(incomeTab())
+
+    const seen = inGesture(() => handle.current?.startExpense())
+
+    expect(expenseTab().getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByTestId('add-entry-no-categories')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-amount')).toBeNull()
+    expect(seen).toBe(document.body)
+  })
+
+  it('does not steal focus when it is not called', () => {
+    const handle = createRef<AddEntryCardHandle>()
+
+    renderCard({ ref: handle })
 
     expect(document.activeElement).not.toBe(amountInput())
   })
@@ -435,6 +733,14 @@ describe('AddEntryCard: no categories', () => {
     )
     expect(screen.queryByTestId('add-entry-category')).toBeNull()
     expect(screen.queryByTestId('add-entry-save')).toBeNull()
+  })
+
+  it('phone: the same, with no pill', () => {
+    renderCard({ layout: 'phone', expenseCategories: [] })
+
+    expect(expenseTab()).toBeTruthy()
+    expect(screen.getByTestId('add-entry-no-categories')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-currency-pill')).toBeNull()
   })
 
   it('the other tab still has its form', () => {
