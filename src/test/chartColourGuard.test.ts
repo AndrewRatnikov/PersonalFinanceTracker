@@ -1,7 +1,8 @@
 // @vitest-environment node
-// No CONTRACT_GAPs: the guard scope (src/components/analytics/** and
-// src/components/index/DashboardStats.tsx) and the CategoryDonutChart.tsx
-// exemption (decision D4) come from the plan. Mirrors themeColorGuard.test.ts.
+// No CONTRACT_GAPs: the guard scope (every non-test file under
+// src/components/analytics/**) comes from the plan. The old exemption of
+// CategoryDonutChart.tsx and the DashboardStats.tsx entry are gone with those
+// files: nothing is exempt any more. Mirrors themeColorGuard.test.ts.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
@@ -10,10 +11,9 @@ import { describe, expect, it } from 'vitest'
 const HEX = /#(?:[0-9a-fA-F]{3}){1,2}\b/
 const PRIMARY = 'var(--primary)'
 
-// The category palette identifies categories (not the accent colour), so it is
-// the one declared exemption in analytics/. MemberBreakdown takes its colours
-// from the data and has no literal in the source.
-const EXEMPT = ['src/components/analytics/CategoryDonutChart.tsx']
+// No file is exempt: the redesigned charts use the shared tokens only, with no
+// per-category palette.
+const EXEMPT: Array<string> = []
 
 function findChartColourViolations(source: string): Array<string> {
   const found: Array<string> = []
@@ -39,10 +39,7 @@ function walk(dir: string): Array<string> {
   return out
 }
 
-const files = [
-  ...walk(analyticsDir),
-  join(root, 'src', 'components', 'index', 'DashboardStats.tsx'),
-].map((f) => relative(root, f).split(sep).join('/'))
+const files = walk(analyticsDir).map((f) => relative(root, f).split(sep).join('/'))
 
 const scanned = files.filter((f) => !EXEMPT.includes(f))
 
@@ -81,20 +78,52 @@ describe('findChartColourViolations', () => {
 describe('chart colour guard', () => {
   it('actually scans the chart components (non-vacuous)', () => {
     expect(scanned.length).toBeGreaterThanOrEqual(3)
-    expect(scanned).toContain('src/components/index/DashboardStats.tsx')
-    expect(scanned).toContain('src/components/analytics/TimelineBarChart.tsx')
-    expect(scanned).toContain('src/components/analytics/BudgetVarianceBarChart.tsx')
+    expect(scanned).toContain('src/components/analytics/MonthlyChart.tsx')
+    expect(scanned).toContain('src/components/analytics/PaceChart.tsx')
+    expect(scanned).toContain('src/components/analytics/CategoryDetail.tsx')
   })
 
-  it('excludes test files and the declared exemption from the scan', () => {
+  it('scans every redesigned analytics component', () => {
+    for (const name of [
+      'PeriodBar',
+      'ChangeIndicator',
+      'SummaryCard',
+      'CategoryList',
+      'PaceChart',
+      'MonthlyChart',
+      'BudgetHistory',
+      'LargestExpenses',
+      'MembersCard',
+      'MemberSegments',
+      'CategoryDetail',
+    ]) {
+      expect(scanned, name).toContain(`src/components/analytics/${name}.tsx`)
+    }
+  })
+
+  it('nothing is exempt any more and the removed components are gone', () => {
+    expect(EXEMPT).toEqual([])
+    expect(files).not.toContain('src/components/analytics/CategoryDonutChart.tsx')
+    expect(files).not.toContain('src/components/analytics/TimelineBarChart.tsx')
+    expect(files).not.toContain('src/components/analytics/BudgetVarianceBarChart.tsx')
+    expect(files).not.toContain('src/components/analytics/MemberBreakdown.tsx')
+    expect(files).not.toContain('src/components/analytics/AnalyticsFilters.tsx')
+  })
+
+  it('DashboardStats is no longer part of the guard', () => {
+    expect(files).not.toContain('src/components/index/DashboardStats.tsx')
+    expect(files.every((f) => f.startsWith('src/components/analytics/'))).toBe(true)
+  })
+
+  it('excludes test files from the scan', () => {
     expect(scanned.filter((f) => f.includes('.test.'))).toEqual([])
-    expect(scanned).not.toContain('src/components/analytics/CategoryDonutChart.tsx')
-    expect(files).toContain('src/components/analytics/CategoryDonutChart.tsx')
   })
 
-  it('the exempt palette really contains hex literals (so the exemption is needed)', () => {
-    const donut = readFileSync(join(root, EXEMPT[0]), 'utf8')
-    expect(findChartColourViolations(donut).length).toBeGreaterThan(0)
+  it('the charts really use the shared accent token', () => {
+    for (const file of ['MonthlyChart', 'PaceChart', 'CategoryDetail']) {
+      const source = readFileSync(join(root, `src/components/analytics/${file}.tsx`), 'utf8')
+      expect(source, file).toContain('var(--chart-accent)')
+    }
   })
 
   it.each(scanned)('%s has no hex literal and no var(--primary)', (file) => {

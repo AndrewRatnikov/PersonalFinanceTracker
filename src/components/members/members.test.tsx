@@ -1,21 +1,19 @@
 // CONTRACT_GAP: the chip colour (inline background from the member colour
 //   token) is not asserted; jsdom does not reliably keep var() values.
-// CONTRACT_GAP: MemberBreakdown with no rows is not specified; not tested.
 // CONTRACT_GAP: the pending state of MoveConfirmDialog is asserted as "the
 //   confirm button is disabled"; the plan only names the prop.
 //
 // Small components of the Family UX: MemberChip, MemberFilter, PaidBySelect,
-// MemberBreakdown, MoveConfirmDialog. (MemberSummaryCard was removed from Home
-// together with its tests.)
+// MoveConfirmDialog. (MemberSummaryCard was removed from Home together with its
+// tests; MemberBreakdown was replaced by the analytics MembersCard, which is
+// tested through the Family analytics route tests.)
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentProps } from 'react'
 
-import { formatMoney } from '@/i18n/format'
 import { plural, setLang, translate } from '@/i18n/core'
 import { buildMemberDirectory } from '@/lib/memberStats'
-import { MemberBreakdown } from '@/components/analytics/MemberBreakdown'
 import { MemberChip } from '@/components/members/MemberChip'
 import { MemberFilter } from '@/components/members/MemberFilter'
 import { PaidBySelect } from '@/components/members/PaidBySelect'
@@ -168,50 +166,6 @@ describe('PaidBySelect', () => {
     )
 
     expect(screen.getByLabelText('Received by')).toBe(screen.getByTestId('paid-by-select'))
-  })
-})
-
-describe('MemberBreakdown', () => {
-  const rows = [
-    { memberId: 'u-me', total: 6000, share: 0.6, averagePerMonth: 3000 },
-    { memberId: 'u-olena', total: 3000, share: 0.3, averagePerMonth: 1500 },
-    { memberId: 'u-ghost', total: 1000, share: 0.1, averagePerMonth: 500 },
-  ]
-
-  it.each(['expense', 'income'] as const)('renders a row per member for %s with total, share and average', (kind) => {
-    render(<MemberBreakdown kind={kind} rows={rows} directory={DIR} mainCurrency="UAH" />)
-
-    expect(screen.getByTestId(`analytics-members-${kind}`)).toBeTruthy()
-    const me = screen.getByTestId(`analytics-member-${kind}-u-me`)
-    expect(me.textContent).toContain('Andrii')
-    expect(within(me).getByTestId(`analytics-member-total-${kind}-u-me`).textContent).toBe(formatMoney(6000, 'UAH'))
-    expect(within(me).getByTestId(`analytics-member-share-${kind}-u-me`).textContent).toBe('60%')
-    expect(within(me).getByTestId(`analytics-member-average-${kind}-u-me`).textContent).toBe(
-      translate('en', 'members.perMonth', { amount: formatMoney(3000, 'UAH') }),
-    )
-    expect(screen.getByTestId(`analytics-member-share-${kind}-u-olena`).textContent).toBe('30%')
-    expect(screen.getByTestId(`analytics-member-total-${kind}-u-olena`).textContent).toBe(formatMoney(3000, 'UAH'))
-  })
-
-  it('names a member without a profile Former member', () => {
-    render(<MemberBreakdown kind="expense" rows={rows} directory={DIR} mainCurrency="UAH" />)
-
-    expect(screen.getByTestId('analytics-member-expense-u-ghost').textContent).toContain(
-      translate('en', 'members.formerMember'),
-    )
-  })
-
-  it('rounds the share to a whole percent', () => {
-    render(
-      <MemberBreakdown
-        kind="expense"
-        rows={[{ memberId: 'u-me', total: 100, share: 1 / 3, averagePerMonth: 100 }]}
-        directory={DIR}
-        mainCurrency="UAH"
-      />,
-    )
-
-    expect(screen.getByTestId('analytics-member-share-expense-u-me').textContent).toBe('33%')
   })
 })
 

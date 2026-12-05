@@ -2,8 +2,9 @@
 
 import dayjs from 'dayjs'
 
+import { isIsoDate } from './analyticsPeriod'
 import { isCurrency } from './domain'
-import type { Currency } from './domain'
+import type { Currency, Expense } from './domain'
 
 /** Prefill values for the add drawer; `amount` is draft text. */
 export interface ExpenseDrawerInitial {
@@ -23,6 +24,16 @@ export type TransactionsSearch = {
   description?: string
   /** Which space the add drawer opens in; kept only with `add: 'expense'`. */
   space?: 'personal' | 'family'
+  /** List filter (local dates, inclusive); valid only as a pair, never with add/edit. */
+  from?: string
+  to?: string
+}
+
+/** The /transactions list filter from the URL. */
+export interface TransactionsFilter {
+  from: string
+  to: string
+  category?: string
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{1,100}$/
@@ -124,14 +135,23 @@ function validDescription(value: unknown): string | undefined {
 /**
  * validateSearch for /transactions: types and sanitises the drawer params.
  * A valid `edit` id wins and is returned alone; the prefill params are read
- * only together with `add=expense`. Anything invalid or unknown is dropped.
+ * only together with `add=expense`. Without either, `from` + `to` (real dates,
+ * `from <= to`) form the list filter, with an optional `category` id.
+ * Anything invalid or unknown is dropped.
  */
 export function validateTransactionsSearch(
   search: Record<string, unknown>,
 ): TransactionsSearch {
   const edit = validId(search.edit)
   if (edit !== undefined) return { edit }
-  if (search.add !== 'expense') return {}
+  if (search.add !== 'expense') {
+    const { from, to } = search
+    if (!isIsoDate(from) || !isIsoDate(to) || from > to) return {}
+    const filter: TransactionsSearch = { from, to }
+    const category = validId(search.category)
+    if (category !== undefined) filter.category = category
+    return filter
+  }
 
   const result: TransactionsSearch = { add: 'expense' }
   const category = validId(search.category)
@@ -146,6 +166,27 @@ export function validateTransactionsSearch(
     result.space = search.space
   }
   return result
+}
+
+/** The list filter of the search; null without dates or while add/edit is present. */
+export function transactionsFilter(search: TransactionsSearch): TransactionsFilter | null {
+  if (search.add !== undefined || search.edit !== undefined) return null
+  if (search.from === undefined || search.to === undefined) return null
+  const filter: TransactionsFilter = { from: search.from, to: search.to }
+  if (search.category !== undefined) filter.category = search.category
+  return filter
+}
+
+/** Expenses whose local date is in the range and, with a category, of that category. */
+export function applyTransactionsFilter<T extends Pick<Expense, 'createdAt' | 'categoryId'>>(
+  expenses: ReadonlyArray<T>,
+  filter: TransactionsFilter,
+): Array<T> {
+  return expenses.filter((e) => {
+    const date = dayjs(e.createdAt).format('YYYY-MM-DD')
+    if (date < filter.from || date > filter.to) return false
+    return filter.category === undefined || e.categoryId === filter.category
+  })
 }
 
 export function drawerInitialFromSearch(

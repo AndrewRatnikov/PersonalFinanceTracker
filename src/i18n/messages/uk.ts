@@ -2,6 +2,7 @@
 // Style: formal-neutral imperative ("Додайте", "Введіть") and «…» quotes; see
 // docs/i18n/glossary.md. Plural nodes have one / few / many / other.
 
+import type { MonthForm } from '../format'
 import type { LocalizedMessages } from './en'
 
 export const uk: LocalizedMessages = {
@@ -411,6 +412,7 @@ export const uk: LocalizedMessages = {
     },
     title: 'Операції',
     subtitle: 'Переглядайте й керуйте історією своїх витрат.',
+    clearFilter: 'Скинути фільтр',
   },
   drawer: {
     addTitle: 'Додати операцію',
@@ -493,12 +495,9 @@ export const uk: LocalizedMessages = {
     },
   },
   analytics: {
-    spentThisMonth: 'Витрачено цього місяця ({month})',
     spent: 'Витрачено',
     title: 'Аналітика',
     filters: {
-      showing: 'Витрати за період {range}',
-      presetDays: '{days} дн.',
       from: 'З',
       to: 'По',
       bothDates: 'Вкажіть дату початку й дату завершення.',
@@ -506,21 +505,93 @@ export const uk: LocalizedMessages = {
       startAfterEnd: 'Дата початку має бути раніше за дату завершення.',
       endInFuture: 'Дата завершення не може бути в майбутньому.',
     },
-    noBudgetData: 'Даних про бюджет не знайдено.',
-    budget: 'Бюджет',
-    actual: 'Фактично',
-    noData: 'Даних не знайдено.',
     other: 'Інше',
-    totalSpent: 'Усього витрачено',
-    totalIncome: 'Усього доходів',
-    byCategory: 'За категоріями',
-    spendingByCategory: 'Витрати за категоріями',
-    incomeSources: 'Звідки надходять гроші',
-    noIncome: 'За цей період доходів немає.',
-    incomeByCategory: 'Доходи за категоріями',
-    overTime: 'У часі',
-    budgetVsActual: 'Бюджет і факт',
-    noDataForPeriod: 'За цей період даних не знайдено. Спробуйте розширити діапазон.',
+    period: {
+      thisMonth: 'Цей місяць',
+      lastMonth: 'Минулий місяць',
+      threeMonths: '3 місяці',
+      yearToDate: 'З початку року',
+      twelveMonths: '12 місяців',
+      custom: 'Свій період',
+      previous: 'Попередній період',
+      next: 'Наступний період',
+      soFar: '{range} · поки що',
+    },
+    income: 'Доходи',
+    net: 'Залишок',
+    saved: 'Заощаджено {p}%',
+    overspent: 'Витрачено на {p}% більше, ніж зароблено',
+    avgPerDay: 'У середньому за день',
+    vs: 'проти {p}',
+    noDataFor: 'Немає даних за {p}',
+    whereItWent: 'Куди пішли гроші',
+    spending: 'Витрати',
+    new: 'Нова',
+    showAll: 'Показати всі ({n})',
+    showLess: 'Згорнути',
+    pace: {
+      title: 'Темп витрат',
+      lessByDay: 'На {a} менше, ніж на цей день у {p}',
+      moreByDay: 'На {a} більше, ніж на цей день у {p}',
+      sameByDay: 'Стільки ж, як на цей день у {p}',
+      less: 'На {a} менше, ніж у {p}',
+      more: 'На {a} більше, ніж у {p}',
+      same: 'Стільки ж, як у {p}',
+      noPrevious: 'Ще немає даних за {p} для порівняння',
+    },
+    noSpending: 'У цьому періоді витрат немає',
+    monthly: {
+      title: 'Доходи й витрати',
+      last12: 'Останні 12 місяців',
+      avgSpending: 'Середні витрати',
+      overMonths: {
+        one: 'Витрати перевищили доходи у {k} з {n} повного місяця',
+        few: 'Витрати перевищили доходи у {k} з {n} повних місяців',
+        many: 'Витрати перевищили доходи у {k} з {n} повних місяців',
+        other: 'Витрати перевищили доходи у {k} з {n} повних місяців',
+      },
+      avgLater: 'Лінія середнього з’явиться після 3 повних місяців',
+    },
+    budget: {
+      title: 'Історія бюджетів',
+      under: 'У межах ліміту',
+      over: 'Понад ліміт',
+      inProgress: 'Триває',
+      note: 'Минулі місяці порівнюються з поточними лімітами.',
+      ofLimit: '{spent} з {limit}',
+      overBy: 'на {a} більше',
+      left: 'залишилось {a}',
+    },
+    largest: 'Найбільші витрати',
+    members: {
+      title: 'Учасники',
+      expenses: 'Витрати',
+      income: 'Доходи',
+    },
+    detail: {
+      avgPerMonth: 'У середньому за місяць',
+      thisVsAvg: 'Цей період і середнє',
+      ofAvg: '{p}% від вашого середнього за місяць',
+      daysSoFar: {
+        one: 'Минуло {d} з {n} дня',
+        few: 'Минуло {d} з {n} днів',
+        many: 'Минуло {d} з {n} днів',
+        other: 'Минуло {d} з {n} днів',
+      },
+      avgLabel: 'сер. {a}',
+      topDescriptions: 'Найчастіші описи',
+      largestEntries: 'Найбільші записи',
+      noDescription: 'Без опису',
+      times: '{n}×',
+      seeAll: 'Переглянути всі транзакції',
+      close: 'Закрити',
+    },
+    empty: {
+      title: 'У {p} нічого не записано',
+      body: 'Оберіть інший період або додайте запис за ці дати.',
+      goNow: 'До цього місяця',
+    },
+    loading: 'Завантаження аналітики',
   },
   settings: {
     language: {
@@ -1303,4 +1374,56 @@ export const uk: LocalizedMessages = {
     pendingBody: 'Запит надіслано. Власник схвалює його на своєму пристрої.',
     alreadyMember: 'Ви вже в Сім’ї. Відкрийте Налаштування → Сім’я.',
   },
+}
+
+
+// Month names inside sentences, per grammatical case, January first. Intl's
+// long month in a date context gives only the genitive ("листопада"), so
+// "у листопаді" (locative) and "за листопад" (accusative) come from here.
+const UK_MONTHS_NOMINATIVE: ReadonlyArray<string> = [
+  'січень',
+  'лютий',
+  'березень',
+  'квітень',
+  'травень',
+  'червень',
+  'липень',
+  'серпень',
+  'вересень',
+  'жовтень',
+  'листопад',
+  'грудень',
+]
+
+export const UK_MONTH_FORMS: Readonly<Record<MonthForm, ReadonlyArray<string>>> = {
+  nominative: UK_MONTHS_NOMINATIVE,
+  genitive: [
+    'січня',
+    'лютого',
+    'березня',
+    'квітня',
+    'травня',
+    'червня',
+    'липня',
+    'серпня',
+    'вересня',
+    'жовтня',
+    'листопада',
+    'грудня',
+  ],
+  accusative: UK_MONTHS_NOMINATIVE,
+  locative: [
+    'січні',
+    'лютому',
+    'березні',
+    'квітні',
+    'травні',
+    'червні',
+    'липні',
+    'серпні',
+    'вересні',
+    'жовтні',
+    'листопаді',
+    'грудні',
+  ],
 }
