@@ -39,6 +39,8 @@ const fmt = (n: number) => n.toLocaleString()
 `.textContent`, `toBeTruthy()` / `toBeNull()`. `@testing-library/user-event`
 isn't installed either — use `fireEvent`, and native `<select>`s where a test
 must change a value (Radix Select can't be driven by `fireEvent` in jsdom).
+Radix Tabs can't be switched with `fireEvent.click` either: build segmented
+controls as plain `<button aria-pressed>` groups (as the Analytics page does).
 
 `npm run lint` is type-aware and covers test files:
 
@@ -48,6 +50,19 @@ must change a value (Radix Select can't be driven by `fireEvent` in jsdom).
   (`import/first`). Vitest hoists those calls anyway.
 - `import type` lines from `@/lib/*` go before value imports from
   `@/components/*` (`import/order`).
+- `el.textContent` is typed `string` (not nullable) here, so
+  `.textContent?.trim()` fails `no-unnecessary-condition`; write
+  `.textContent.trim()` (keep `?.` only after a `queryBy*` that can be null).
+
+## SVG elements break `className.split` walks
+
+- Symptom: a test that walks every element and calls `el.className.split(' ')`
+  (e.g. the "nothing is hidden by class" check in
+  `src/test/routes/analytics.test.tsx`) throws `split is not a function`.
+- Cause: an SVG element's `className` is an `SVGAnimatedString`, not a string,
+  so any lucide icon or inline chart SVG in the walked tree crashes the test.
+- Do: in such walks read `el.getAttribute('class') ?? ''` instead; until then,
+  don't add SVG icons to the normal-state Analytics page.
 
 ## Run the suite under Node 24, not 26
 
