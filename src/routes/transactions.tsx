@@ -1,16 +1,19 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Plus } from 'lucide-react'
+import { ArrowRightLeft, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import type { Expense } from '@/lib/domain'
 import type { TransactionsSearch } from '@/lib/expenseDraft'
 import { useT } from '@/i18n'
 import { errorMessage } from '@/i18n/errors'
+import { formatPeriodLabel, hasDroppedParams, todayIso } from '@/lib/analyticsPeriod'
 import { DEFAULT_MAIN_CURRENCY } from '@/lib/domain'
 import {
+  applyTransactionsFilter,
   drawerInitialFromSearch,
+  transactionsFilter,
   validateTransactionsSearch,
 } from '@/lib/expenseDraft'
 import { filterByMember, memberFilterOptions } from '@/lib/memberStats'
@@ -44,6 +47,9 @@ export const Route = createFileRoute('/transactions')({
   component: Transactions,
 })
 
+// The list filter params, removed from the URL when the validator dropped them.
+const FILTER_KEYS = ['from', 'to', 'category'] as const
+
 function Transactions() {
   const search: TransactionsSearch = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -51,7 +57,7 @@ function Transactions() {
   const pageSize = 15
   const [categoryId, setCategoryId] = useState<string | null>(null)
   const queryClient = useQueryClient()
-  const { t, plural } = useT()
+  const { t, plural, lang } = useT()
   // No loading gate: amounts fall back to the default main currency.
   const mainCurrency =
     useCurrencySettings().data?.mainCurrency ?? DEFAULT_MAIN_CURRENCY
@@ -106,12 +112,34 @@ function Transactions() {
     [showMembers, directory, allExpenses],
   )
 
+  // URL filter (`from` + `to`, optional `category`), then the category
+  // dropdown, then the member filter; the URL and the dropdown never change
+  // each other. Ignored while the drawer params are present.
+  const urlFilter = useMemo(
+    () => transactionsFilter(search),
+    [search],
+  )
+  const urlFilterKey =
+    urlFilter === null
+      ? ''
+      : `${urlFilter.from}|${urlFilter.to}|${urlFilter.category ?? ''}`
+  const [shownFilterKey, setShownFilterKey] = useState(urlFilterKey)
+  if (shownFilterKey !== urlFilterKey) {
+    setShownFilterKey(urlFilterKey)
+    setPageIndex(0)
+    setSelected(new Set())
+  }
+
   const filtered = useMemo(() => {
+    const byUrl =
+      urlFilter === null
+        ? allExpenses
+        : applyTransactionsFilter(allExpenses, urlFilter)
     const byCategory = categoryId
-      ? allExpenses.filter((e) => e.categoryId === categoryId)
-      : allExpenses
+      ? byUrl.filter((e) => e.categoryId === categoryId)
+      : byUrl
     return showMembers ? filterByMember(byCategory, memberFilter) : byCategory
-  }, [allExpenses, categoryId, showMembers, memberFilter])
+  }, [allExpenses, urlFilter, categoryId, showMembers, memberFilter])
 
   const totalCount = filtered.length
   const totalPages = Math.ceil(totalCount / pageSize)
@@ -230,6 +258,42 @@ function Transactions() {
     void navigate({ search: rest, replace: true })
   }, [spaceParam, familyId, spaceId, search, switchTo, navigate])
 
+  // A URL category the space doesn't have is dropped once categories have
+  // loaded; the range keeps applying.
+  const urlCategory = urlFilter?.category
+  const unknownCategory =
+    urlCategory !== undefined &&
+    categoriesQuery.isSuccess &&
+    !categories.some((c) => c.id === urlCategory)
+  const urlFrom = urlFilter?.from
+  const urlTo = urlFilter?.to
+  useEffect(() => {
+    if (!unknownCategory || urlFrom === undefined || urlTo === undefined) return
+    void navigate({ search: { from: urlFrom, to: urlTo }, replace: true })
+  }, [unknownCategory, urlFrom, urlTo, navigate])
+
+  // TanStack doesn't rewrite the URL after validateSearch: lone or invalid
+  // filter params leave the address bar (never while a drawer param is set).
+  const drawerParam = search.add !== undefined || search.edit !== undefined
+  useEffect(() => {
+    if (drawerParam || typeof window === 'undefined') return
+    if (hasDroppedParams(window.location.search, search, FILTER_KEYS)) {
+      void navigate({ search, replace: true })
+    }
+  }, [drawerParam, search, navigate])
+
+  const clearUrlFilter = () => {
+    void navigate({ search: {}, replace: true })
+  }
+
+  const filterChipText = (() => {
+    if (urlFilter === null) return null
+    const range = formatPeriodLabel({ from: urlFilter.from, to: urlFilter.to }, todayIso(), lang)
+    const category =
+      urlCategory === undefined ? undefined : categories.find((c) => c.id === urlCategory)
+    return category === undefined ? range : `${category.name} · ${range}`
+  })()
+
   const openAdd = () => {
     void navigate({ search: { add: 'expense' } })
   }
@@ -337,6 +401,26 @@ function Transactions() {
             </Button>
           </div>
         </div>
+
+        {filterChipText !== null && (
+          <div className="mb-4 flex">
+            <span
+              data-testid="transactions-filter-chip"
+              className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted py-1 pr-1 pl-3 text-sm"
+            >
+              <span className="min-w-0 break-words">{filterChipText}</span>
+              <button
+                type="button"
+                data-testid="transactions-filter-clear"
+                aria-label={t('transactions.clearFilter')}
+                onClick={clearUrlFilter}
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </span>
+          </div>
+        )}
 
         {failedQueries.length > 0 ? (
           <QueryErrorState
