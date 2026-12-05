@@ -38,6 +38,10 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-12-04](2026-12-04-home-hero-and-budget-card-replaced-by-totals-and-attention.md) | Home drops the summary hero and budget card; it shows Today and This month, and budgets surface only as attention items | Accepted |
 | [2026-12-04](2026-12-04-home-add-sheet-closes-on-back-via-same-url-history-entry.md) | Home adds through its own local sheet; system back closes it through a same-URL history entry | Accepted |
 | [2026-12-04](2026-12-04-attention-row-decides-message-visibility.md) | The attention row decides each message's visibility; banners only report onHide | Accepted |
+| [2026-12-05](2026-12-05-analytics-figures-computed-in-memory-from-shared-queries.md) | Analytics computes every figure in memory from the shared expenses, income and budgets queries | Accepted |
+| [2026-12-05](2026-12-05-analytics-period-lives-in-from-to-url-params.md) | The Analytics period lives only in `from` / `to`; This month is the param-less default | Accepted |
+| [2026-12-05](2026-12-05-transactions-url-filter-separate-from-category-dropdown.md) | `/transactions` gets a `from` / `to` / `category` URL filter that stays separate from the category dropdown | Accepted |
+| [2026-12-05](2026-12-05-pace-chart-compares-against-whole-previous-unit.md) | The pace chart compares against the whole previous unit; change percentages use the cut previous period | Accepted |
 
 ## Where else decisions live
 
