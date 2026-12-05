@@ -1,43 +1,49 @@
-// No CONTRACT_GAPs: the analytics page testids and approach are fully
-// specified in the Interface Contract. Income donut testids come from the
-// income categories run (analytics-income-donut, analytics-category-donut,
-// analytics-no-data). The main currency and the rates switch come from
-// getCurrencySettings (mocked); the router Link used by
-// ConversionPendingNote is replaced by a plain anchor.
+// CONTRACT_GAP: the skeleton cards of the loading block have no test id of their
+//   own (only analytics-loading and analytics-loading-status), so the skeleton
+//   count and the "first spans both columns" class are asserted on the
+//   analytics-loading block's children.
+// CONTRACT_GAP: the header row wrapper has no test id; its order is asserted
+//   through the title, the period bar and the summary (document position).
 //
-// i18n: the UI language is pinned to English in beforeEach and amounts are
-// built with the @/i18n/format helpers. The Ukrainian block asserts amounts
-// exactly and the rest of the Ukrainian wording as "Cyrillic and not the
-// English text".
+// Rewrite of the Analytics route tests for the redesigned page. The page reads
+// three space queries (mocked here on '@/lib/localDb': getAllExpenses,
+// getAllIncome, getAllBudgets) and the currency settings (mocked
+// getCurrencySettings). No router is mounted: Route.useSearch and
+// Route.useNavigate are spied, and the router Link is a plain anchor that
+// prints its `search` so link targets can be read. "Today" is fixed to
+// 2026-12-04 with fake timers that only fake Date, so React Query keeps
+// working. The UI language is pinned to English; amounts and sentences are
+// built with the format helpers.
 //
-// Page-width additions: PageContainer root, filters and summary outside a lg
-// 2-column chart grid, lg:order pairing and the odd-count span (classes and
-// DOM order only; jsdom has no layout).
+// Fixture (UAH): Dec 2 100 Food ('Lunch'), Dec 3 300 Taxi, Nov 2 250 Food,
+// Nov 3 400 Taxi, Sep 15 500 Food; income 5000 on Dec 1 and 4000 on Nov 1.
+// This month (1-4 Dec): spent 400, income 5000, net +4600, saved 92%, 100 a
+// day. Previous (1-4 Nov): spent 650, income 4000, net 3350: changes -38%,
+// +25%, +37%, -38%. First month is September, so Sep, Oct, Nov are the full
+// months: the average spending is (500 + 0 + 650) / 3.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
 import type * as AppSettings from '@/lib/appSettings'
 
 import type { CurrencySettings } from '@/lib/appSettings'
-import type { BudgetEntry, EntryConversion, Expense, IncomeEntry } from '@/lib/domain'
+import type { AnalyticsBudget } from '@/lib/analyticsModel'
+import type { AnalyticsSearch } from '@/lib/analyticsPeriod'
+import type { Category, Expense, IncomeEntry } from '@/lib/domain'
 import type { Lang } from '@/i18n/lang'
-import { setLang } from '@/i18n/core'
-import { formatAmount } from '@/i18n/format'
+import { setLang, translate } from '@/i18n/core'
+import { formatMoney, formatShortMoney } from '@/i18n/format'
 import { I18nProvider } from '@/i18n/react'
-import { Route } from '@/routes/analytics'
+import { formatPeriodName, previousPeriod } from '@/lib/analyticsPeriod'
 import { getCurrencySettings } from '@/lib/appSettings'
-import {
-  getAllBudgets,
-  getAllIncome,
-  getExpensesForRange,
-} from '@/lib/localDb'
-import { pendingLabel } from '@/lib/money'
+import { getAllBudgets, getAllExpenses, getAllIncome } from '@/lib/localDb'
+import { Route } from '@/routes/analytics'
 
 vi.mock('@/lib/localDb', () => ({
-  getExpensesForRange: vi.fn(),
+  getAllExpenses: vi.fn(),
   getAllIncome: vi.fn(),
   getAllBudgets: vi.fn(),
 }))
@@ -56,70 +62,94 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
     ...rest
   }: {
     to: string
-    search?: unknown
+    search?: Record<string, string>
     children?: ReactNode
-  } & Record<string, unknown>) => {
-    void search
-    return (
-      <a href={to} {...rest}>
-        {children}
-      </a>
-    )
-  },
+  } & Record<string, unknown>) => (
+    <a
+      href={search === undefined ? to : `${to}?${new URLSearchParams(search).toString()}`}
+      {...rest}
+    >
+      {children}
+    </a>
+  ),
 }))
 
-const fmt2 = (n: number) => formatAmount(n, 'en')
+const TODAY = '2026-12-04'
+const MINUS = '−'
+const CYRILLIC = /[Ѐ-ӿ]/
 
-function conv(
-  main: EntryConversion['mainCurrency'],
-  mainAmount: number,
-): EntryConversion {
-  return {
-    mainCurrency: main,
-    rate: 1,
-    mainAmount,
-    rateDate: '2026-10-14',
-    source: 'nbu',
-  }
+const FOOD: Category = { id: 'c-food', name: 'Food', icon: '🍔' }
+const TAXI: Category = { id: 'c-taxi', name: 'Taxi', icon: '🚕' }
+const SALARY: Category = { id: 'ic-salary', name: 'Salary', icon: '💼' }
+
+const money = (n: number) => formatMoney(n, 'UAH', 'en')
+const short = (n: number) => formatShortMoney(n, 'UAH', 'en')
+
+function at(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(y, m - 1, d, 12).toISOString()
 }
 
-function expense(
+function exp(
   id: string,
+  date: string,
   amount: number,
-  currency: Expense['currency'],
-  conversion?: EntryConversion,
+  category: Category | null = FOOD,
+  extra: Partial<Expense> = {},
 ): Expense {
   return {
     id,
     amount,
-    currency,
-    categoryId: 'c1',
-    createdAt: new Date().toISOString(),
-    category: { id: 'c1', name: 'Food' },
-    ...(conversion ? { conversion } : {}),
+    currency: 'UAH',
+    categoryId: category === null ? 'gone' : category.id,
+    createdAt: at(date),
+    ...(category === null ? {} : { category }),
+    ...extra,
   }
 }
 
-function income(
-  id: string,
-  amount: number,
-  currency: IncomeEntry['currency'],
-  category: { id: string; name: string; icon: string | null },
-  conversion?: EntryConversion,
-): IncomeEntry {
+function inc(id: string, date: string, amount: number, extra: Partial<IncomeEntry> = {}): IncomeEntry {
   return {
     id,
-    categoryId: category.id,
-    category,
     amount,
-    currency,
-    createdAt: new Date().toISOString(),
-    ...(conversion ? { conversion } : {}),
+    currency: 'UAH',
+    categoryId: SALARY.id,
+    category: SALARY,
+    createdAt: at(date),
+    ...extra,
   }
 }
 
-const SALARY = { id: 'ic1', name: 'Salary', icon: '💼' }
-const GIFTS = { id: 'ic2', name: 'Gifts', icon: '🎁' }
+function budget(over: Partial<AnalyticsBudget> = {}): AnalyticsBudget {
+  return {
+    id: 'b-food',
+    categoryId: FOOD.id,
+    monthlyLimit: 1000,
+    currency: 'UAH',
+    categoryName: 'Food',
+    categoryIcon: '🍔',
+    ...over,
+  }
+}
+
+const EXPENSES: Array<Expense> = [
+  exp('e1', '2026-12-02', 100, FOOD, { description: 'Lunch' }),
+  exp('e2', '2026-12-03', 300, TAXI),
+  exp('n1', '2026-11-02', 250, FOOD),
+  exp('n2', '2026-11-03', 400, TAXI),
+  exp('s1', '2026-09-15', 500, FOOD),
+]
+const INCOME: Array<IncomeEntry> = [inc('i1', '2026-12-01', 5000), inc('i2', '2026-11-01', 4000)]
+
+function setData(data: {
+  expenses?: Array<Expense>
+  income?: Array<IncomeEntry>
+  budgets?: Array<AnalyticsBudget>
+}) {
+  vi.mocked(getAllExpenses).mockResolvedValue(data.expenses ?? EXPENSES)
+  vi.mocked(getAllIncome).mockResolvedValue(data.income ?? INCOME)
+  vi.mocked(getAllBudgets).mockResolvedValue(data.budgets ?? [])
+}
 
 function setSettings(settings: Partial<CurrencySettings> = {}) {
   vi.mocked(getCurrencySettings).mockResolvedValue({
@@ -129,13 +159,14 @@ function setSettings(settings: Partial<CurrencySettings> = {}) {
   })
 }
 
+const navigate = vi.fn()
+let currentSearch: AnalyticsSearch = {}
+
 function renderPage(lang: Lang | null = null) {
   const Page = Route.options.component
   if (!Page) throw new Error('analytics route has no component')
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const tree = () => (
     <QueryClientProvider client={client}>
       {lang === null ? (
         <Page />
@@ -144,543 +175,838 @@ function renderPage(lang: Lang | null = null) {
           <Page />
         </I18nProvider>
       )}
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const view = render(tree())
+  return { ...view, rerenderPage: () => view.rerender(tree()) }
 }
 
-afterEach(() => {
+const text = (id: string) => screen.getByTestId(id).textContent
+const classesOf = (el: Element) => el.className.split(/\s+/)
+const rows = () => screen.getAllByTestId('analytics-category-row')
+const follows = (a: Element, b: Element) =>
+  Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 4, 12))
+  vi.resetAllMocks()
   setLang('en', { persist: false })
+  currentSearch = {}
+  vi.spyOn(Route, 'useSearch').mockImplementation(() => currentSearch)
+  vi.spyOn(Route, 'useNavigate').mockReturnValue(navigate as never)
+  setData({})
+  setSettings()
+  window.history.replaceState(null, '', '/')
 })
 
-describe('analytics page: totals in the main currency', () => {
-  beforeEach(() => {
-    vi.resetAllMocks()
-    setLang('en', { persist: false })
-    vi.spyOn(Route, 'useSearch').mockReturnValue({})
-    vi.mocked(getAllIncome).mockResolvedValue([])
-    vi.mocked(getAllBudgets).mockResolvedValue([])
-    setSettings()
-  })
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  setLang('en', { persist: false })
+  window.history.replaceState(null, '', '/')
+})
 
-  it('totals the main-currency spend, counts the pending USD expense and has no currency select, excluded line or "Not included"', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 1000, 'UAH'),
-      expense('e2', 100, 'USD'),
-    ])
-
+describe('analytics page: this month', () => {
+  it('shows spent, income, net, the savings line and the daily average', async () => {
     renderPage()
 
-    const total = await screen.findByTestId('analytics-total-spent')
-    expect(total.textContent).toContain(`${fmt2(1000)} UAH`)
-    expect(screen.getByTestId('conversion-pending-note').textContent).toBe(
-      '1 entry waiting for exchange rates',
-    )
-    expect(screen.queryByTestId('analytics-currency-select')).toBeNull()
-    expect(screen.queryByTestId('analytics-excluded')).toBeNull()
-    expect(document.body.textContent).not.toContain('Not included')
-    const statsTotal = screen.getByTestId('dashboard-stats-total').textContent
-    expect(statsTotal).toContain(fmt2(1000))
-    expect(statsTotal).toContain('UAH')
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent')).toContain(money(400))
+    expect(text('analytics-income')).toContain(money(5000))
+    expect(text('analytics-net')).toContain(`+${money(4600)}`)
+    expect(text('analytics-savings')).toContain('Saved 92%')
+    expect(text('analytics-avg-day')).toContain(money(100))
   })
 
-  it('adds a converted USD expense at its stored main amount and shows no pending note', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 1000, 'UAH'),
-      expense('e2', 100, 'USD', conv('UAH', 4152)),
-    ])
-
+  it('compares each figure with 1-4 November', async () => {
     renderPage()
 
-    const total = await screen.findByTestId('analytics-total-spent')
-    expect(total.textContent).toContain(`${fmt2(5152)} UAH`)
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent-change')).toContain(`${MINUS}38%`)
+    expect(text('analytics-spent-change')).toContain('vs 1–4 Nov')
+    expect(text('analytics-income-change')).toContain('+25%')
+    expect(text('analytics-net-change')).toContain('+37%')
+    expect(text('analytics-avg-day-change')).toContain(`${MINUS}38%`)
+  })
+
+  it('has the title, the period bar with its label and the This month chip on', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-title')).toBe('Analytics')
+    expect(text('analytics-period-label')).toBe('December 2026')
+    expect(text('analytics-period-sublabel')).toBe('1–4 Dec · so far')
+    expect(screen.getByTestId('analytics-preset-this-month').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByTestId<HTMLButtonElement>('analytics-period-next').disabled).toBe(true)
+  })
+
+  it('the pace card compares with the same days of November', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-pace-caption')).toContain(`${short(250)} less than by this day in November`)
+  })
+
+  it('the 12-month card has the average line and the full-month footer', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-monthly-avg-legend')).toContain(formatShortMoney(1150 / 3, 'UAH', 'en'))
+    expect(text('analytics-monthly-footer')).toBe('Spent more than earned in 1 of 3 full months')
+    expect(screen.getAllByTestId('analytics-monthly-month')).toHaveLength(12)
+  })
+
+  it('the largest expenses are listed by amount and link to the edit drawer', async () => {
+    renderPage()
+
+    const largest = await screen.findAllByTestId('analytics-largest-row')
+    expect(largest.map((r) => r.getAttribute('data-expense-id'))).toEqual(['e2', 'e1'])
+    expect(largest[0].getAttribute('href')).toBe('/transactions?edit=e2')
+    expect(largest[0].textContent).toContain(money(300))
+    expect(largest[1].textContent).toContain('Lunch')
+  })
+
+  it('shows at most 5 largest expenses', async () => {
+    setData({
+      expenses: Array.from({ length: 8 }, (_, i) => exp(`x${i}`, '2026-12-02', 10 + i)),
+    })
+    renderPage()
+
+    expect(await screen.findAllByTestId('analytics-largest-row')).toHaveLength(5)
+  })
+})
+
+describe('analytics page: pending entries', () => {
+  const pendingUsd = (id: string, date = '2026-12-03') => exp(id, date, 100, FOOD, { currency: 'USD' })
+
+  it('leaves them out of the figures and counts them in the note', async () => {
+    setData({ expenses: [...EXPENSES, pendingUsd('p1')] })
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent')).toContain(money(400))
+    const note = screen.getByTestId('conversion-pending-note')
+    expect(note.textContent).toBe('1 entry waiting for exchange rates')
+    expect(screen.getByTestId('analytics-pending').contains(note)).toBe(true)
+  })
+
+  it('counts every pending entry of the period, income included', async () => {
+    setData({
+      expenses: [...EXPENSES, pendingUsd('p1'), pendingUsd('p2')],
+      income: [...INCOME, inc('pi', '2026-12-02', 10, { currency: 'USD' })],
+    })
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(text('conversion-pending-note')).toBe('3 entries waiting for exchange rates')
+  })
+
+  it('does not count pending entries of other periods', async () => {
+    setData({ expenses: [...EXPENSES, pendingUsd('old', '2026-09-20')] })
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(screen.queryByTestId('analytics-pending')).toBeNull()
     expect(screen.queryByTestId('conversion-pending-note')).toBeNull()
-    expect(screen.getByTestId('dashboard-stats-total').textContent).toContain(
-      fmt2(5152),
-    )
   })
 
-  it('shows the stat cards with two decimals and the currency code, not a symbol', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 5, 'UAH')])
-    vi.mocked(getAllIncome).mockResolvedValue([income('i1', 250, 'UAH', SALARY)])
-
+  it('has no pending wrapper when nothing is pending', async () => {
     renderPage()
 
-    expect((await screen.findByTestId('analytics-total-income')).textContent).toContain(
-      `${fmt2(250)} UAH`,
-    )
-    expect(screen.getByTestId('analytics-total-spent').textContent).not.toContain(
-      '₴',
-    )
+    await screen.findByTestId('analytics-summary')
+    expect(screen.queryByTestId('analytics-pending')).toBeNull()
   })
 
-  it('follows the main currency from the settings (EUR): other currencies are pending, not summed', async () => {
-    setSettings({ mainCurrency: 'EUR' })
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 50, 'EUR'),
-      expense('e2', 1000, 'UAH'),
-    ])
-    vi.mocked(getAllIncome).mockResolvedValue([
-      income('i1', 250, 'EUR', SALARY),
-      income('i2', 9000, 'UAH', GIFTS),
-    ])
-
+  it('links to Settings only while exchange rates are off', async () => {
+    setData({ expenses: [...EXPENSES, pendingUsd('p1')] })
     renderPage()
-
-    const total = await screen.findByTestId('analytics-total-spent')
-    expect(total.textContent).toContain(`${fmt2(50)} EUR`)
-    expect(total.textContent).not.toContain('UAH')
-    expect(screen.getByTestId('analytics-total-income').textContent).toContain(
-      `${fmt2(250)} EUR`,
-    )
-    expect(screen.getByTestId('conversion-pending-note').textContent).toBe(
-      '2 entries waiting for exchange rates',
-    )
-    const statsTotal = screen.getByTestId('dashboard-stats-total').textContent
-    expect(statsTotal).toContain(fmt2(50))
-    expect(statsTotal).toContain('EUR')
-  })
-
-  it('does not link to Settings while exchange rates are on', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e2', 100, 'USD')])
-
-    renderPage()
-
     await screen.findByTestId('conversion-pending-note')
     expect(screen.queryByTestId('conversion-pending-settings-link')).toBeNull()
-  })
+    cleanup()
 
-  it('links to Settings → General while exchange rates are off', async () => {
     setSettings({ fetchExchangeRates: false })
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e2', 100, 'USD')])
-
     renderPage()
-
     const link = await screen.findByTestId('conversion-pending-settings-link')
-    expect(link.getAttribute('href')).toBe('/settings')
+    expect(link.getAttribute('href')).toBe('/settings?tab=general')
   })
 
-  it('notes budgets in another currency that are not compared', async () => {
-    const budget: BudgetEntry & { categoryName: string; categoryIcon: null } = {
-      id: 'b1',
-      categoryId: 'c1',
-      monthlyLimit: 200,
-      currency: 'USD',
-      categoryName: 'Food',
-      categoryIcon: null,
-    }
-    vi.mocked(getAllBudgets).mockResolvedValue([budget])
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 1000, 'UAH')])
-
+  it('notes budgets in another currency in the same wrapper', async () => {
+    setData({ budgets: [budget({ id: 'b-usd', currency: 'USD' })] })
     renderPage()
 
-    expect(await screen.findByTestId('budget-conversion-pending-note')).toBeTruthy()
+    const note = await screen.findByTestId('budget-conversion-pending-note')
+    expect(screen.getByTestId('analytics-pending').contains(note)).toBe(true)
   })
 
-  it('shows no note when nothing is pending', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 1000, 'UAH')])
-
+  it('follows the main currency from the settings', async () => {
+    setSettings({ mainCurrency: 'EUR' })
+    setData({
+      expenses: [exp('e1', '2026-12-02', 50, FOOD, { currency: 'EUR' }), exp('e2', '2026-12-03', 1000)],
+      income: [inc('i1', '2026-12-01', 250, { currency: 'EUR' }), inc('i2', '2026-12-01', 9000)],
+    })
     renderPage()
 
-    await screen.findByTestId('analytics-total-spent')
-    expect(screen.queryByTestId('conversion-pending-note')).toBeNull()
-    expect(screen.queryByTestId('budget-conversion-pending-note')).toBeNull()
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent')).toContain(formatMoney(50, 'EUR', 'en'))
+    expect(text('analytics-spent')).not.toContain('UAH')
+    expect(text('analytics-income')).toContain(formatMoney(250, 'EUR', 'en'))
+    expect(text('conversion-pending-note')).toBe('2 entries waiting for exchange rates')
   })
 })
 
-describe('analytics page: Where your money comes from', () => {
-  beforeEach(() => {
-    vi.resetAllMocks()
-    setLang('en', { persist: false })
-    vi.spyOn(Route, 'useSearch').mockReturnValue({})
-    vi.mocked(getAllBudgets).mockResolvedValue([])
-    setSettings()
-  })
-
-  it('renders the income donut with the category names, after the spending donut', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 100, 'UAH'),
-    ])
-    vi.mocked(getAllIncome).mockResolvedValue([
-      income('i1', 3000, 'UAH', SALARY),
-      income('i2', 200, 'UAH', GIFTS),
-    ])
-
+describe('analytics page: a period from the URL', () => {
+  it('shows a complete month without a sub-label and with › enabled', async () => {
+    currentSearch = { from: '2026-11-01', to: '2026-11-30' }
     renderPage()
 
-    const incomeDonut = await screen.findByTestId('analytics-income-donut')
-    expect(incomeDonut.textContent).toContain('Where your money comes from')
-    expect(incomeDonut.textContent).toContain('Salary')
-    expect(incomeDonut.textContent).toContain('Gifts')
-    const spendingDonut = screen.getByTestId('analytics-category-donut')
-    expect(spendingDonut.textContent).toContain('Food')
-    expect(spendingDonut.textContent).not.toContain('Salary')
-    // Directly after "By Category" in document order.
-    expect(
-      spendingDonut.compareDocumentPosition(incomeDonut) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(screen.queryByTestId('analytics-no-data')).toBeNull()
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-period-label')).toBe('November 2026')
+    expect(screen.queryByTestId('analytics-period-sublabel')).toBeNull()
+    expect(screen.getByTestId<HTMLButtonElement>('analytics-period-next').disabled).toBe(false)
+    expect(screen.getByTestId('analytics-preset-last-month').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByTestId('analytics-preset-this-month').getAttribute('aria-pressed')).toBe('false')
+    expect(text('analytics-spent')).toContain(money(650))
+    expect(text('analytics-income')).toContain(money(4000))
   })
 
-  it('an income-only range shows the income donut, not the no-data card', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([])
-    vi.mocked(getAllIncome).mockResolvedValue([
-      income('i1', 3000, 'UAH', SALARY),
-    ])
-
+  it('without data in the previous period every change says so', async () => {
+    currentSearch = { from: '2026-11-01', to: '2026-11-30' }
     renderPage()
 
-    const incomeDonut = await screen.findByTestId('analytics-income-donut')
-    expect(incomeDonut.textContent).toContain('Salary')
-    expect(screen.queryByTestId('analytics-no-data')).toBeNull()
-    // The spending donut shows its empty text.
-    expect(screen.getByTestId('analytics-category-donut').textContent).toContain(
-      'No data found.',
-    )
+    await screen.findByTestId('analytics-summary')
+    for (const id of [
+      'analytics-spent-change',
+      'analytics-income-change',
+      'analytics-net-change',
+      'analytics-avg-day-change',
+    ]) {
+      expect(text(id), id).toContain('No data for October')
+    }
+    expect(text('analytics-pace-caption')).toBe('No October data to compare with yet')
+    expect(screen.queryByTestId('analytics-pace-legend-previous')).toBeNull()
+    for (const r of rows()) {
+      expect(within(r).getByTestId('analytics-category-change').textContent?.trim()).toBe('—')
+    }
   })
 
-  it('a range with neither income nor expenses shows the no-data card and no income donut', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([])
-    vi.mocked(getAllIncome).mockResolvedValue([])
-
+  it('a custom range is labelled with its dates and highlights no preset', async () => {
+    currentSearch = { from: '2026-11-02', to: '2026-12-03' }
     renderPage()
 
-    const noData = await screen.findByTestId('analytics-no-data')
-    expect(noData.textContent).toContain('No data found for this period')
-    expect(screen.queryByTestId('analytics-income-donut')).toBeNull()
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-period-label')).toBe('2 Nov – 3 Dec 2026')
+    for (const id of ['this-month', 'last-month', 'three-months', 'year-to-date', 'twelve-months']) {
+      expect(screen.getByTestId(`analytics-preset-${id}`).getAttribute('aria-pressed'), id).toBe('false')
+    }
+    expect(text('analytics-spent')).toContain(money(400 + 650 - 0))
+  })
+})
+
+describe('analytics page: where it went', () => {
+  it('ranks the categories of the period and shows the total', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-where')
+    const names = rows().map((r) => within(r).getByTestId('analytics-category-name').textContent)
+    expect(names).toEqual(['Taxi', 'Food'])
+    expect(text('analytics-where-total')).toContain(money(400))
+    expect(text('analytics-where-total')).toContain('vs 1–4 Nov')
+    const taxi = rows()[0]
+    expect(within(taxi).getByTestId('analytics-category-amount').textContent).toBe(money(300))
+    expect(within(taxi).getByTestId('analytics-category-share').textContent).toBe('75%')
+    expect(within(taxi).getByTestId('analytics-category-change').textContent).toContain(`${MINUS}25%`)
   })
 
-  it('pending income in another currency is not charted and is counted in the note', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 100, 'UAH'),
-    ])
-    vi.mocked(getAllIncome).mockResolvedValue([
-      income('i1', 3000, 'UAH', SALARY),
-      income('i2', 50, 'USD', GIFTS),
-    ])
-
+  it('the Income toggle lists the income categories', async () => {
     renderPage()
+    await screen.findByTestId('analytics-where')
 
-    const incomeDonut = await screen.findByTestId('analytics-income-donut')
-    expect(incomeDonut.textContent).toContain('Salary')
-    expect(incomeDonut.textContent).not.toContain('Gifts')
-    expect(screen.getByTestId('conversion-pending-note').textContent).toBe(
-      '1 entry waiting for exchange rates',
-    )
-    expect(screen.queryByTestId('analytics-excluded')).toBeNull()
+    fireEvent.click(screen.getByTestId('analytics-toggle-income'))
+
+    const names = rows().map((r) => within(r).getByTestId('analytics-category-name').textContent)
+    expect(names).toEqual(['Salary'])
+    expect(text('analytics-where-total')).toContain(money(5000))
   })
 
-  it('charts converted income of another currency under its category', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 100, 'UAH'),
-    ])
-    vi.mocked(getAllIncome).mockResolvedValue([
-      income('i1', 3000, 'UAH', SALARY),
-      income('i2', 50, 'USD', GIFTS, conv('UAH', 2076)),
-    ])
-
+  it('entries without a category join are grouped as Other', async () => {
+    setData({ expenses: [...EXPENSES, exp('o1', '2026-12-04', 40, null)] })
     renderPage()
 
-    const incomeDonut = await screen.findByTestId('analytics-income-donut')
-    expect(incomeDonut.textContent).toContain('Gifts')
+    await screen.findByTestId('analytics-where')
+    const other = rows().find((r) => r.getAttribute('data-category-key') === '__other')
+    expect(other).toBeTruthy()
+    expect(within(other as HTMLElement).getByTestId('analytics-category-name').textContent).toBe('Other')
+    expect(within(other as HTMLElement).getByTestId('analytics-category-new').textContent).toBe('New')
+  })
+
+  it('the toggle goes back to its default when the period changes', async () => {
+    const view = renderPage()
+    await screen.findByTestId('analytics-where')
+    fireEvent.click(screen.getByTestId('analytics-toggle-income'))
+    expect(screen.getByTestId('analytics-toggle-income').getAttribute('aria-pressed')).toBe('true')
+
+    currentSearch = { from: '2026-11-01', to: '2026-11-30' }
+    view.rerenderPage()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('analytics-toggle-spending').getAttribute('aria-pressed')).toBe('true')
+    })
+    expect(screen.getByTestId('analytics-toggle-income').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('Show all goes back to 8 rows when the period changes', async () => {
+    const categories = Array.from({ length: 10 }, (_, i) => ({
+      id: `c-${i}`,
+      name: `Category ${i}`,
+      icon: '🧾',
+    }))
+    setData({ expenses: categories.map((c, i) => exp(`x${i}`, '2026-12-02', 100 + i, c)) })
+    const view = renderPage()
+    await screen.findByTestId('analytics-where')
+    expect(rows()).toHaveLength(8)
+
+    fireEvent.click(screen.getByTestId('analytics-show-all'))
+    expect(rows()).toHaveLength(10)
+
+    currentSearch = { from: '2026-12-01', to: '2026-12-03' }
+    view.rerenderPage()
+
+    await waitFor(() => {
+      expect(rows()).toHaveLength(8)
+    })
+    expect(text('analytics-show-all')).toBe('Show all (10)')
+  })
+
+  it('no data period starts on Income when there is only income', async () => {
+    setData({ expenses: [] })
+    renderPage()
+
+    await screen.findByTestId('analytics-where')
+    expect(screen.getByTestId('analytics-toggle-income').getAttribute('aria-pressed')).toBe('true')
+  })
+})
+
+describe('analytics page: category detail', () => {
+  it('opens from a category row as a bottom sheet and closes again', async () => {
+    renderPage()
+    await screen.findByTestId('analytics-where')
+    expect(screen.queryByTestId('analytics-detail')).toBeNull()
+
+    fireEvent.click(rows().find((r) => r.getAttribute('data-category-key') === 'c-food') as HTMLElement)
+
+    const detail = await screen.findByTestId('analytics-detail')
+    expect(detail.getAttribute('data-side')).toBe('bottom')
+    expect(text('analytics-detail-title')).toBe('Food')
+    expect(text('analytics-detail-subtitle')).toContain('December 2026')
+    const params = new URL(
+      screen.getByTestId('analytics-detail-see-all').getAttribute('href') ?? '',
+      'http://localhost',
+    ).searchParams
+    expect(params.get('category')).toBe('c-food')
+    expect(params.get('from')).toBe('2026-12-01')
+    expect(params.get('to')).toBe(TODAY)
+
+    fireEvent.click(screen.getByTestId('analytics-detail-close'))
+    await waitFor(() => {
+      expect(screen.queryByTestId('analytics-detail')).toBeNull()
+    })
+  })
+
+  it('another row opens its own detail', async () => {
+    renderPage()
+    await screen.findByTestId('analytics-where')
+
+    fireEvent.click(rows().find((r) => r.getAttribute('data-category-key') === 'c-taxi') as HTMLElement)
+
+    await screen.findByTestId('analytics-detail')
+    expect(text('analytics-detail-title')).toBe('Taxi')
+    const entries = screen.getAllByTestId('analytics-detail-largest-row')
+    expect(entries.map((e) => e.getAttribute('data-entry-id'))).toEqual(['e2'])
+  })
+
+  it('an income category links to /income', async () => {
+    renderPage()
+    await screen.findByTestId('analytics-where')
+    fireEvent.click(screen.getByTestId('analytics-toggle-income'))
+
+    fireEvent.click(rows()[0])
+
+    await screen.findByTestId('analytics-detail')
+    expect(screen.getByTestId('analytics-detail-see-all').getAttribute('href')).toBe('/income')
+    expect(screen.getByTestId('analytics-detail-largest-row').tagName).toBe('DIV')
+  })
+
+  it('the Other row links to the range without a category', async () => {
+    setData({ expenses: [...EXPENSES, exp('o1', '2026-12-04', 40, null)] })
+    renderPage()
+    await screen.findByTestId('analytics-where')
+
+    fireEvent.click(rows().find((r) => r.getAttribute('data-category-key') === '__other') as HTMLElement)
+
+    await screen.findByTestId('analytics-detail')
+    const params = new URL(
+      screen.getByTestId('analytics-detail-see-all').getAttribute('href') ?? '',
+      'http://localhost',
+    ).searchParams
+    expect(params.has('category')).toBe(false)
+    expect(params.get('from')).toBe('2026-12-01')
+  })
+})
+
+describe('analytics page: budget history', () => {
+  it('shows the grid with the six months when there is a budget', async () => {
+    setData({ budgets: [budget()] })
+    renderPage()
+
+    await screen.findByTestId('analytics-budget')
+    const cells = within(screen.getByTestId('analytics-budget-row')).getAllByTestId('analytics-budget-cell')
+    expect(cells.map((c) => c.getAttribute('data-month'))).toEqual([
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+      '2026-11',
+      '2026-12',
+    ])
+    expect(cells.map((c) => c.getAttribute('data-state'))).toEqual([
+      'before',
+      'before',
+      'under',
+      'under',
+      'under',
+      'progress',
+    ])
+    expect(cells[2].textContent).toContain('50%')
+    expect(cells[4].textContent).toContain('25%')
+    expect(cells[5].textContent).toContain('10%')
+  })
+
+  it('is not rendered without a budget', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(screen.queryByTestId('analytics-budget')).toBeNull()
+  })
+
+  it('is not rendered when every budget is in another currency', async () => {
+    setData({ budgets: [budget({ currency: 'USD' })] })
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(screen.queryByTestId('analytics-budget')).toBeNull()
+  })
+})
+
+describe('analytics page: states', () => {
+  it('an empty period shows the empty card and the 12-month card only', async () => {
+    currentSearch = { from: '2026-06-01', to: '2026-06-30' }
+    renderPage()
+
+    const empty = await screen.findByTestId('analytics-empty')
+    expect(empty.textContent).toContain('Nothing recorded in June 2026')
+    expect(empty.textContent).toContain('Pick another period, or add an entry for these dates.')
+    expect(text('analytics-empty-go-now')).toBe('Go to this month')
+    expect(screen.getByTestId('analytics-monthly')).toBeTruthy()
+    expect(screen.getAllByTestId('analytics-monthly-month')).toHaveLength(12)
+    for (const id of [
+      'analytics-summary',
+      'analytics-grid',
+      'analytics-where',
+      'analytics-pace',
+      'analytics-largest',
+      'analytics-budget',
+      'analytics-pending',
+    ]) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
+    expect(screen.getByTestId('analytics-period-bar')).toBeTruthy()
+    expect(screen.getByTestId('analytics-title')).toBeTruthy()
+  })
+
+  it('an empty period highlights no preset and has › enabled', async () => {
+    currentSearch = { from: '2026-06-01', to: '2026-06-30' }
+    renderPage()
+
+    await screen.findByTestId('analytics-empty')
+    for (const id of ['this-month', 'last-month', 'three-months', 'year-to-date', 'twelve-months', 'custom']) {
+      expect(screen.getByTestId(`analytics-preset-${id}`).getAttribute('aria-pressed'), id).toBe('false')
+    }
+    expect(screen.getByTestId<HTMLButtonElement>('analytics-period-next').disabled).toBe(false)
+  })
+
+  it('"Go to this month" clears the period', async () => {
+    currentSearch = { from: '2026-06-01', to: '2026-06-30' }
+    renderPage()
+
+    fireEvent.click(await screen.findByTestId('analytics-empty-go-now'))
+
+    expect(navigate).toHaveBeenCalledTimes(1)
+    expect(navigate.mock.calls[0][0]).toEqual({ search: {} })
+  })
+
+  it('a period with only pending entries is empty and has no pending note', async () => {
+    currentSearch = { from: '2026-06-01', to: '2026-06-30' }
+    setData({ expenses: [...EXPENSES, exp('p', '2026-06-10', 20, FOOD, { currency: 'USD' })] })
+    renderPage()
+
+    await screen.findByTestId('analytics-empty')
+    expect(screen.queryByTestId('analytics-pending')).toBeNull()
     expect(screen.queryByTestId('conversion-pending-note')).toBeNull()
   })
 
-  it('shows the empty income text when there is only spending', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 100, 'UAH'),
-    ])
-    vi.mocked(getAllIncome).mockResolvedValue([])
-
+  it('a space without any entry shows the empty card and an empty 12-month card', async () => {
+    setData({ expenses: [], income: [] })
     renderPage()
 
-    const incomeDonut = await screen.findByTestId('analytics-income-donut')
-    expect(incomeDonut.textContent).toContain('No income in this period.')
+    const empty = await screen.findByTestId('analytics-empty')
+    expect(empty.textContent).toContain('Nothing recorded in December 2026')
+    expect(screen.queryByTestId('analytics-monthly-footer')).toBeNull()
+    expect(screen.queryByTestId('analytics-monthly-avg-legend')).toBeNull()
   })
 
-  it('groups the income donut by the main currency from the settings', async () => {
-    setSettings({ mainCurrency: 'USD' })
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 100, 'UAH'),
-    ])
-    vi.mocked(getAllIncome).mockResolvedValue([
-      income('i1', 3000, 'UAH', SALARY),
-      income('i2', 50, 'USD', GIFTS),
-    ])
+  it('income only: Spent is 0, the toggle starts on Income, no pace line and no largest expenses', async () => {
+    setData({ expenses: [], budgets: [budget()] })
+    renderPage()
 
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent')).toContain(money(0))
+    expect(screen.getByTestId('analytics-toggle-income').getAttribute('aria-pressed')).toBe('true')
+    expect(text('analytics-pace-empty')).toBe('No spending in this period')
+    expect(screen.queryByTestId('analytics-largest')).toBeNull()
+    expect(screen.getByTestId('analytics-budget')).toBeTruthy()
+  })
+
+  it('a new user sees "No data" notes and the "after 3 full months" footer', async () => {
+    setData({
+      expenses: [exp('e1', '2026-11-20', 100), exp('e2', '2026-12-02', 50)],
+      income: [],
+      budgets: [budget()],
+    })
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent-change')).toContain('No data for 1–4 Nov')
+    expect(text('analytics-pace-caption')).toBe('No November data to compare with yet')
+    expect(text('analytics-monthly-footer')).toBe('The average line appears after 3 full months')
+    expect(screen.queryByTestId('analytics-monthly-avg-legend')).toBeNull()
+    const cells = within(screen.getByTestId('analytics-budget-row')).getAllByTestId('analytics-budget-cell')
+    expect(cells.slice(0, 4).map((c) => c.getAttribute('data-state'))).toEqual([
+      'before',
+      'before',
+      'before',
+      'before',
+    ])
+  })
+
+  it('shows the loading block with a status line while a query is pending', async () => {
+    vi.mocked(getAllIncome).mockReturnValue(new Promise(() => {}))
+    renderPage()
+
+    expect(await screen.findByTestId('analytics-loading')).toBeTruthy()
+    const status = screen.getByTestId('analytics-loading-status')
+    expect(status.textContent).toBe('Loading analytics')
+    expect(status.getAttribute('role')).toBe('status')
+    expect(classesOf(status)).toContain('sr-only')
+    expect(screen.getByTestId('analytics-title')).toBeTruthy()
+    expect(screen.getByTestId('analytics-period-bar')).toBeTruthy()
+    expect(screen.queryByTestId('analytics-summary')).toBeNull()
+    expect(screen.queryByTestId('analytics-empty')).toBeNull()
+    expect(screen.queryByTestId('query-error')).toBeNull()
+  })
+
+  it('the loading block has three skeleton cards, the first spanning both columns on desktop', async () => {
+    vi.mocked(getAllIncome).mockReturnValue(new Promise(() => {}))
+    renderPage()
+
+    const loading = await screen.findByTestId('analytics-loading')
+    const cards = Array.from(loading.children).filter(
+      (c) => c.getAttribute('data-testid') !== 'analytics-loading-status',
+    )
+    expect(cards).toHaveLength(3)
+    expect(classesOf(cards[0])).toContain('lg:col-span-2')
+    expect(classesOf(cards[1])).not.toContain('lg:col-span-2')
+    for (const token of ['flex', 'flex-col', 'gap-6', 'lg:grid', 'lg:grid-cols-2']) {
+      expect(classesOf(loading), token).toContain(token)
+    }
+  })
+
+  it('a failed query shows the error with Retry in place of the content', async () => {
+    vi.mocked(getAllBudgets).mockRejectedValue(new Error('boom'))
+    renderPage()
+
+    await screen.findByTestId('query-error')
+    expect(screen.getByTestId('query-error-retry')).toBeTruthy()
+    expect(screen.getByTestId('analytics-period-bar')).toBeTruthy()
+    expect(screen.queryByTestId('analytics-summary')).toBeNull()
+    expect(screen.queryByTestId('analytics-loading')).toBeNull()
+  })
+})
+
+describe('analytics page: navigation and the URL', () => {
+  it('‹ pushes the previous month', async () => {
+    renderPage()
+    await screen.findByTestId('analytics-summary')
+
+    fireEvent.click(screen.getByTestId('analytics-period-prev'))
+
+    expect(navigate).toHaveBeenCalledTimes(1)
+    const call = navigate.mock.calls[0][0] as { search: AnalyticsSearch; replace?: boolean }
+    expect(call.search).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+    expect(call.replace).toBeUndefined()
+  })
+
+  it('a preset chip pushes its dates, and This month pushes an empty search', async () => {
+    currentSearch = { from: '2026-11-01', to: '2026-11-30' }
+    renderPage()
+    await screen.findByTestId('analytics-summary')
+
+    fireEvent.click(screen.getByTestId('analytics-preset-three-months'))
+    expect(navigate.mock.calls[0][0]).toEqual({ search: { from: '2026-10-01', to: TODAY } })
+
+    fireEvent.click(screen.getByTestId('analytics-preset-this-month'))
+    expect(navigate.mock.calls[1][0]).toEqual({ search: {} })
+  })
+
+  it('changing the period does not refetch the data', async () => {
+    const view = renderPage()
+    await screen.findByTestId('analytics-summary')
+    const calls = [
+      vi.mocked(getAllExpenses).mock.calls.length,
+      vi.mocked(getAllIncome).mock.calls.length,
+      vi.mocked(getAllBudgets).mock.calls.length,
+    ]
+
+    currentSearch = { from: '2026-11-01', to: '2026-11-30' }
+    view.rerenderPage()
+    await waitFor(() => {
+      expect(text('analytics-period-label')).toBe('November 2026')
+    })
+
+    expect([
+      vi.mocked(getAllExpenses).mock.calls.length,
+      vi.mocked(getAllIncome).mock.calls.length,
+      vi.mocked(getAllBudgets).mock.calls.length,
+    ]).toEqual(calls)
+  })
+
+  it('a param the validator dropped is removed from the address bar with a replace', async () => {
+    window.history.replaceState(null, '', '/analytics?from=2026-11-01')
+    currentSearch = {}
     renderPage()
 
     await waitFor(() => {
-      expect(screen.getByTestId('analytics-income-donut').textContent).toContain(
-        'Gifts',
-      )
+      expect(navigate).toHaveBeenCalledWith({ search: {}, replace: true })
     })
-    expect(screen.getByTestId('analytics-income-donut').textContent).not.toContain(
-      'Salary',
+  })
+
+  it('a clean address bar triggers no cleanup', async () => {
+    window.history.replaceState(null, '', '/analytics?from=2026-11-01&to=2026-11-30')
+    currentSearch = { from: '2026-11-01', to: '2026-11-30' }
+    renderPage()
+
+    await screen.findByTestId('analytics-summary')
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('analytics page: layout', () => {
+  async function renderWithBudget() {
+    setData({ budgets: [budget()] })
+    renderPage()
+    await screen.findByTestId('analytics-budget')
+  }
+
+  const cellIds = () =>
+    Array.from(screen.getByTestId('analytics-grid').children).map((c) => c.getAttribute('data-testid'))
+
+  it('is one full-width PageContainer column', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-grid')
+    const page = screen.getByTestId('analytics-page')
+    expect(page.getAttribute('data-page-container')).toBe('full')
+    for (const token of ['max-w-6xl', 'mx-auto', 'px-4', 'md:px-8', 'flex', 'flex-col', 'gap-6']) {
+      expect(classesOf(page), token).toContain(token)
+    }
+  })
+
+  it('the grid is one column and two columns from lg', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-grid')
+    for (const token of ['flex', 'flex-col', 'gap-6', 'lg:grid', 'lg:grid-cols-2', 'lg:items-start']) {
+      expect(classesOf(screen.getByTestId('analytics-grid')), token).toContain(token)
+    }
+  })
+
+  it('phone order: title, period bar, summary, pending note, then the grid', async () => {
+    setData({
+      expenses: [...EXPENSES, exp('p1', '2026-12-03', 100, FOOD, { currency: 'USD' })],
+    })
+    renderPage()
+
+    await screen.findByTestId('analytics-grid')
+    const order = [
+      'analytics-title',
+      'analytics-period-bar',
+      'analytics-summary',
+      'analytics-pending',
+      'analytics-grid',
+    ].map((id) => screen.getByTestId(id))
+    for (let i = 1; i < order.length; i += 1) {
+      expect(follows(order[i - 1], order[i]), String(i)).toBe(true)
+    }
+    const grid = screen.getByTestId('analytics-grid')
+    for (const id of ['analytics-summary', 'analytics-pending', 'analytics-period-bar']) {
+      expect(grid.contains(screen.getByTestId(id)), id).toBe(false)
+    }
+  })
+
+  it('with a budget the cells are in phone order and placed with lg classes', async () => {
+    await renderWithBudget()
+
+    expect(cellIds()).toEqual([
+      'analytics-where',
+      'analytics-pace',
+      'analytics-monthly',
+      'analytics-budget',
+      'analytics-largest',
+    ])
+    const classes = (id: string) => classesOf(screen.getByTestId(id))
+    expect(classes('analytics-where')).toEqual(expect.arrayContaining(['lg:col-start-1', 'lg:row-start-1']))
+    expect(classes('analytics-pace')).toEqual(expect.arrayContaining(['lg:col-start-2', 'lg:row-start-1']))
+    expect(classes('analytics-monthly')).toEqual(expect.arrayContaining(['lg:col-span-2', 'lg:row-start-2']))
+    expect(classes('analytics-budget')).toEqual(expect.arrayContaining(['lg:col-start-1', 'lg:row-start-3']))
+    expect(classes('analytics-largest')).toEqual(expect.arrayContaining(['lg:col-start-2', 'lg:row-start-3']))
+  })
+
+  it('without a budget Largest expenses takes the left column and nothing is left empty', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-largest')
+    expect(cellIds()).toEqual([
+      'analytics-where',
+      'analytics-pace',
+      'analytics-monthly',
+      'analytics-largest',
+    ])
+    expect(classesOf(screen.getByTestId('analytics-largest'))).toEqual(
+      expect.arrayContaining(['lg:col-start-1', 'lg:row-start-3']),
     )
+    expect(classesOf(screen.getByTestId('analytics-largest'))).not.toContain('lg:col-start-2')
+  })
+
+  it('income only with a budget: the budget keeps the left column and there is no largest cell', async () => {
+    setData({ expenses: [], budgets: [budget()] })
+    renderPage()
+
+    await screen.findByTestId('analytics-budget')
+    expect(cellIds()).toEqual(['analytics-where', 'analytics-pace', 'analytics-monthly', 'analytics-budget'])
+    expect(classesOf(screen.getByTestId('analytics-budget'))).toContain('lg:col-start-1')
+  })
+
+  it('every section is mounted once and nothing is hidden by class', async () => {
+    await renderWithBudget()
+
+    for (const id of [
+      'analytics-summary',
+      'analytics-where',
+      'analytics-pace',
+      'analytics-monthly',
+      'analytics-budget',
+      'analytics-largest',
+    ]) {
+      expect(screen.getAllByTestId(id), id).toHaveLength(1)
+    }
+    const page = screen.getByTestId('analytics-page')
+    for (const el of [page, ...Array.from(page.querySelectorAll('*'))]) {
+      const classes = classesOf(el)
+      expect(classes).not.toContain('hidden')
+      expect(classes).not.toContain('lg:hidden')
+    }
+  })
+
+  it('has no Members card or member filter outside a Family', async () => {
+    renderPage()
+
+    await screen.findByTestId('analytics-grid')
+    expect(screen.queryByTestId('analytics-members')).toBeNull()
+    expect(screen.queryByTestId('analytics-member-filter')).toBeNull()
   })
 })
 
 describe('analytics page in Ukrainian', () => {
-  const CYRILLIC = /[Ѐ-ӿ]/
-
-  beforeEach(() => {
-    vi.resetAllMocks()
-    setLang('en', { persist: false })
-    vi.spyOn(Route, 'useSearch').mockReturnValue({})
-    vi.mocked(getAllBudgets).mockResolvedValue([])
-    vi.mocked(getAllIncome).mockResolvedValue([])
-    setSettings()
-  })
-
-  it('shows the totals with грн and Ukrainian separators', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 1234.5, 'UAH')])
-    vi.mocked(getAllIncome).mockResolvedValue([income('i1', 250, 'UAH', SALARY)])
-
+  it('shows amounts with грн and the uk sentences with the right month cases', async () => {
     renderPage('uk')
 
-    const spent = await screen.findByTestId('analytics-total-spent')
-    expect(spent.textContent).toMatch(/1\s234,50 грн/u)
-    expect(spent.textContent).not.toContain('UAH')
-    expect(screen.getByTestId('analytics-total-income').textContent).toContain(
-      `${formatAmount(250, 'uk')} грн`,
-    )
-    expect(screen.getByTestId('dashboard-stats-total').textContent).toContain(
-      formatAmount(1234.5, 'uk'),
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent')).toMatch(/400,00 грн/u)
+    expect(text('analytics-spent')).not.toContain('UAH')
+    expect(text('analytics-title')).toMatch(CYRILLIC)
+    expect(text('analytics-where')).toMatch(CYRILLIC)
+    expect(text('analytics-pace-caption')).toBe('На 250 грн менше, ніж на цей день у листопаді')
+    expect(text('analytics-spent-change')).toContain(
+      translate('uk', 'analytics.vs', {
+        p: formatPeriodName(previousPeriod({ from: '2026-12-01', to: TODAY }, TODAY), 'genitive', 'uk'),
+      }),
     )
   })
 
-  it('keeps the code of a foreign main currency', async () => {
-    setSettings({ mainCurrency: 'EUR' })
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 50, 'EUR')])
-
+  it('says there is nothing before the period with the accusative month', async () => {
+    currentSearch = { from: '2026-11-01', to: '2026-11-30' }
     renderPage('uk')
 
-    const spent = await screen.findByTestId('analytics-total-spent')
-    expect(spent.textContent).toContain('50,00 EUR')
-    expect(spent.textContent).not.toContain('грн')
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent-change')).toContain('Немає даних за жовтень')
+    expect(text('analytics-pace-caption')).toBe('Ще немає даних за жовтень для порівняння')
   })
 
-  it('translates the pending-entries note with a plural form', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 1000, 'UAH'),
-      expense('e2', 100, 'USD'),
-      expense('e3', 100, 'USD'),
-    ])
+  it('the empty card names the month in the locative case', async () => {
+    currentSearch = { from: '2026-06-01', to: '2026-06-30' }
+    renderPage('uk')
 
+    const empty = await screen.findByTestId('analytics-empty')
+    expect(empty.textContent).toContain('У червні 2026 нічого не записано')
+    expect(text('analytics-empty-go-now')).toBe('До цього місяця')
+  })
+
+  it('the loading status is Ukrainian', async () => {
+    vi.mocked(getAllIncome).mockReturnValue(new Promise(() => {}))
+    renderPage('uk')
+
+    expect((await screen.findByTestId('analytics-loading-status')).textContent).toBe(
+      'Завантаження аналітики',
+    )
+  })
+
+  it('the pending note uses the Ukrainian plural', async () => {
+    setData({
+      expenses: [
+        ...EXPENSES,
+        exp('p1', '2026-12-03', 100, FOOD, { currency: 'USD' }),
+        exp('p2', '2026-12-03', 100, FOOD, { currency: 'USD' }),
+      ],
+    })
     renderPage('uk')
 
     const note = await screen.findByTestId('conversion-pending-note')
-    expect(note.textContent).toBe(pendingLabel(2))
     expect(note.textContent).toMatch(CYRILLIC)
     expect(note.textContent).not.toContain('entries')
   })
-
-  it('translates the donut titles and the empty states and keeps category names as typed', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-    vi.mocked(getAllIncome).mockResolvedValue([])
-
-    renderPage('uk')
-
-    const incomeDonut = await screen.findByTestId('analytics-income-donut')
-    expect(incomeDonut.textContent).toMatch(CYRILLIC)
-    expect(incomeDonut.textContent).not.toContain('Where your money comes from')
-    expect(incomeDonut.textContent).not.toContain('No income in this period.')
-    const spending = screen.getByTestId('analytics-category-donut').textContent
-    expect(spending).toContain('Food')
-    expect(spending).toMatch(CYRILLIC)
-  })
-
-  it('translates the no-data card', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([])
-
-    renderPage('uk')
-
-    const noData = await screen.findByTestId('analytics-no-data')
-    expect(noData.textContent).toMatch(CYRILLIC)
-    expect(noData.textContent).not.toContain('No data found')
-  })
 })
 
-describe('analytics page: page container and chart grid', () => {
-  const classesOf = (el: Element) => el.className.split(/\s+/)
+describe('analytics page: moving to another period in place', () => {
+  it('re-renders on a new search and shows the empty card for a month without entries', async () => {
+    const view = renderPage()
+    await screen.findByTestId('analytics-summary')
 
-  const CELL_BASE = ['flex', 'min-w-0', 'flex-col', 'lg:[&>[data-slot=card]]:flex-1']
+    currentSearch = { from: '2026-10-01', to: '2026-10-31' }
+    await act(async () => {
+      view.rerenderPage()
+    })
 
-  const chartGrid = () => screen.getByTestId('analytics-chart-grid')
-  const cellIds = () => Array.from(chartGrid().children).map((c) => c.getAttribute('data-testid'))
-  const cell = (id: string) => screen.getByTestId(id)
-  const lgOrder = (id: string) =>
-    classesOf(cell(id)).find((c) => /^lg:order-\d+$/.test(c))
-
-  beforeEach(() => {
-    vi.resetAllMocks()
-    setLang('en', { persist: false })
-    vi.spyOn(Route, 'useSearch').mockReturnValue({})
-    vi.mocked(getAllBudgets).mockResolvedValue([])
-    vi.mocked(getAllIncome).mockResolvedValue([])
-    setSettings()
-  })
-
-  it('the loading state is a PageContainer too', () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-
-    renderPage()
-
-    const loading = screen.getByTestId('analytics-loading')
-    expect(loading.getAttribute('data-page-container')).toBe('full')
-    expect(classesOf(loading)).toContain('min-h-[60vh]')
-  })
-
-  it('renders inside a full-width PageContainer that keeps the column layout', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-chart-grid')
-    const page = screen.getByTestId('analytics-page')
-    expect(page.getAttribute('data-page-container')).toBe('full')
-    const classes = classesOf(page)
-    for (const token of ['max-w-6xl', 'mx-auto', 'px-4', 'md:px-8', 'flex', 'flex-col', 'gap-8']) {
-      expect(classes, token).toContain(token)
-    }
-    expect(classes).not.toContain('max-w-xl')
-    expect(screen.queryByTestId('analytics-loading')).toBeNull()
-  })
-
-  it('the chart grid is one column and two columns from lg', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-chart-grid')
-    const classes = classesOf(chartGrid())
-    for (const token of ['flex', 'flex-col', 'gap-8', 'lg:grid', 'lg:grid-cols-2']) {
-      expect(classes, token).toContain(token)
-    }
-  })
-
-  it('filters, summary numbers and the pending note are outside the grid, in the page', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([
-      expense('e1', 100, 'UAH'),
-      expense('e2', 100, 'USD'),
-    ])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-chart-grid')
-    const page = screen.getByTestId('analytics-page')
-    const grid = chartGrid()
-    for (const id of ['analytics-filters', 'analytics-summary', 'conversion-pending-note']) {
-      const el = screen.getByTestId(id)
-      expect(page.contains(el), id).toBe(true)
-      expect(grid.contains(el), id).toBe(false)
-      expect(el.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING, id).toBeTruthy()
-    }
-    const summary = screen.getByTestId('analytics-summary')
-    expect(summary.contains(screen.getByTestId('analytics-total-spent'))).toBe(true)
-    expect(summary.contains(screen.getByTestId('analytics-total-income'))).toBe(true)
-  })
-
-  it('personal with data and no budgets: four cells in today\'s DOM order with their lg order', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-chart-grid')
-    expect(cellIds()).toEqual([
-      'analytics-category-donut',
-      'analytics-income-donut',
-      'analytics-timeline',
-      'analytics-monthly',
-    ])
-    expect(lgOrder('analytics-category-donut')).toBe('lg:order-1')
-    expect(lgOrder('analytics-monthly')).toBe('lg:order-2')
-    expect(lgOrder('analytics-income-donut')).toBe('lg:order-4')
-    expect(lgOrder('analytics-timeline')).toBe('lg:order-6')
-    expect(screen.queryByTestId('analytics-members')).toBeNull()
-    expect(screen.queryByTestId('analytics-budget-variance')).toBeNull()
-  })
-
-  it('every cell is a flex column that can shrink and lets its card fill the row', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-chart-grid')
-    for (const id of cellIds()) {
-      const classes = classesOf(cell(String(id)))
-      for (const token of CELL_BASE) expect(classes, `${id} ${token}`).toContain(token)
-    }
-  })
-
-  it('an even number of cells has no lg:col-span-2', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-chart-grid')
-    expect(cellIds()).toHaveLength(4)
-    for (const id of cellIds()) {
-      expect(classesOf(cell(String(id))), String(id)).not.toContain('lg:col-span-2')
-    }
-  })
-
-  it('with budget data there are five cells, budget-vs-actual pairs with the income donut, and the last cell spans both columns', async () => {
-    const budget: BudgetEntry & { categoryName: string; categoryIcon: null } = {
-      id: 'b1',
-      categoryId: 'c1',
-      monthlyLimit: 200,
-      currency: 'UAH',
-      categoryName: 'Food',
-      categoryIcon: null,
-    }
-    vi.mocked(getAllBudgets).mockResolvedValue([budget])
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-budget-variance')
-    expect(cellIds()).toEqual([
-      'analytics-category-donut',
-      'analytics-income-donut',
-      'analytics-timeline',
-      'analytics-budget-variance',
-      'analytics-monthly',
-    ])
-    expect(lgOrder('analytics-budget-variance')).toBe('lg:order-3')
-    expect(lgOrder('analytics-monthly')).toBe('lg:order-2')
-    // Odd count: only the cell with the highest lg order (Over time) spans both.
-    expect(classesOf(cell('analytics-timeline'))).toContain('lg:col-span-2')
-    for (const id of cellIds().filter((c) => c !== 'analytics-timeline')) {
-      expect(classesOf(cell(String(id))), String(id)).not.toContain('lg:col-span-2')
-    }
-  })
-
-  it('no data: the no-data card sits first in lg order next to the 12-month chart, and nothing spans', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-no-data')
-    expect(cellIds()).toEqual(['analytics-no-data', 'analytics-monthly'])
-    expect(lgOrder('analytics-no-data')).toBe('lg:order-1')
-    expect(lgOrder('analytics-monthly')).toBe('lg:order-2')
-    expect(classesOf(cell('analytics-no-data'))).toContain('mt-4')
-    for (const id of cellIds()) {
-      expect(classesOf(cell(String(id))), String(id)).not.toContain('lg:col-span-2')
-    }
-  })
-
-  it('the 12-month chart is always in the grid; the lg orders differ per cell', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([expense('e1', 100, 'UAH')])
-
-    renderPage()
-
-    await screen.findByTestId('analytics-chart-grid')
-    const orders = cellIds().map((id) => lgOrder(String(id)))
-    expect(new Set(orders).size).toBe(orders.length)
-    expect(chartGrid().contains(screen.getByTestId('dashboard-stats-total'))).toBe(true)
-    expect(cell('analytics-monthly').contains(screen.getByTestId('dashboard-stats-total'))).toBe(true)
+    expect(await screen.findByTestId('analytics-empty')).toBeTruthy()
+    expect(text('analytics-empty')).toContain('Nothing recorded in October 2026')
   })
 })

@@ -14,6 +14,10 @@
 // the home tests install a fake and remove it again; every other screen keeps
 // running without matchMedia. ResizeObserver / scrollIntoView are stubbed for
 // the Radix category listbox.
+// Analytics: the redesigned page reads getAllExpenses, getAllIncome and
+// getAllBudgets (not getExpensesForRange) and settles on analytics-summary /
+// analytics-where; the empty period settles on analytics-empty. The category
+// detail sheet has its own Ukrainian close button, so no English "Close" leaks.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -404,6 +408,7 @@ beforeEach(() => {
   vi.mocked(useAccountsVisible).mockReturnValue(false)
   vi.mocked(useAccountSession).mockReturnValue(null)
   vi.spyOn(AnalyticsRoute, 'useSearch').mockReturnValue({})
+  vi.spyOn(AnalyticsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
   vi.spyOn(TransactionsRoute, 'useSearch').mockReturnValue({ add: 'expense' })
   vi.spyOn(TransactionsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
   vi.spyOn(SettingsRoute, 'useSearch').mockReturnValue({})
@@ -584,6 +589,21 @@ describe('Transactions page with the drawer open, in Ukrainian', () => {
     expect(screen.queryByTestId('expense-drawer')).toBeNull()
     expectUkrainianOnly()
   })
+
+  it('has no English UI words with the URL filter chip showing', async () => {
+    const today = dayjs().format('YYYY-MM-DD')
+    vi.spyOn(TransactionsRoute, 'useSearch').mockReturnValue({
+      from: dayjs().startOf('month').format('YYYY-MM-DD'),
+      to: today,
+    })
+
+    renderRoute(TransactionsRoute)
+
+    await screen.findAllByTestId('transaction-row')
+    const clear = await screen.findByTestId('transactions-filter-clear')
+    expect(clear.getAttribute('aria-label')).toMatch(CYRILLIC)
+    expectUkrainianOnly()
+  })
 })
 
 describe('Income page in Ukrainian', () => {
@@ -634,24 +654,85 @@ describe('Recurring page in Ukrainian', () => {
 })
 
 describe('Analytics page in Ukrainian', () => {
-  it('has no English UI words in the totals, the filters and the charts', async () => {
+  it('has no English UI words in the summary, the categories and the charts', async () => {
     renderRoute(AnalyticsRoute)
 
-    await screen.findByTestId('analytics-total-spent')
-    await screen.findByTestId('analytics-category-donut')
-    expect(screen.getByTestId('analytics-total-spent').textContent).toMatch(/грн/)
-    expect(screen.getByTestId('analytics-income-donut').textContent).toMatch(CYRILLIC)
+    await screen.findByTestId('analytics-summary')
+    await screen.findByTestId('analytics-where')
+    expect(screen.getByTestId('analytics-spent').textContent).toMatch(/грн/)
+    expect(screen.getByTestId('analytics-spent').textContent).toContain(
+      formatAmount(1315.5, 'uk'),
+    )
+    expect(screen.getByTestId('analytics-where').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('analytics-pace').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('analytics-monthly').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('analytics-largest').textContent).toMatch(CYRILLIC)
     expectUkrainianOnly()
   })
 
+  it('has no English UI words in the budget history', async () => {
+    renderRoute(AnalyticsRoute)
+
+    await screen.findByTestId('analytics-budget')
+    expect(screen.getByTestId('analytics-budget').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('analytics-budget-legend').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('analytics-budget-note').textContent).toMatch(CYRILLIC)
+    expectUkrainianOnly()
+  })
+
+  it('has no English UI words in the period bar', async () => {
+    renderRoute(AnalyticsRoute)
+
+    await screen.findByTestId('analytics-period-bar')
+    for (const id of [
+      'analytics-preset-this-month',
+      'analytics-preset-last-month',
+      'analytics-preset-three-months',
+      'analytics-preset-year-to-date',
+      'analytics-preset-twelve-months',
+      'analytics-preset-custom',
+    ]) {
+      expect(screen.getByTestId(id).textContent, id).toMatch(CYRILLIC)
+    }
+    expect(screen.getByTestId('analytics-period-prev').getAttribute('aria-label')).toMatch(CYRILLIC)
+    expect(screen.getByTestId('analytics-period-next').getAttribute('aria-label')).toMatch(CYRILLIC)
+  })
+
   it('has no English UI words when there is no data', async () => {
-    vi.mocked(getExpensesForRange).mockResolvedValue([])
+    vi.mocked(getAllExpenses).mockResolvedValue([])
     vi.mocked(getAllIncome).mockResolvedValue([])
     vi.mocked(getAllBudgets).mockResolvedValue([])
 
     renderRoute(AnalyticsRoute)
 
-    await screen.findByTestId('analytics-no-data')
+    await screen.findByTestId('analytics-empty')
+    expect(screen.getByTestId('analytics-empty').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('analytics-empty-go-now').textContent).toMatch(CYRILLIC)
+    expectUkrainianOnly()
+  })
+
+  it('has no English UI words while loading', async () => {
+    vi.mocked(getAllIncome).mockReturnValue(new Promise(() => {}))
+
+    renderRoute(AnalyticsRoute)
+
+    await screen.findByTestId('analytics-loading')
+    expect(screen.getByTestId('analytics-loading-status').textContent).toMatch(CYRILLIC)
+    expectUkrainianOnly()
+  })
+
+  it('the category detail has no English UI words and its own Ukrainian close button', async () => {
+    renderRoute(AnalyticsRoute)
+    await screen.findByTestId('analytics-where')
+
+    const rows = screen.getAllByTestId('analytics-category-row')
+    fireEvent.click(rows[0])
+
+    await screen.findByTestId('analytics-detail')
+    const close = screen.getByTestId('analytics-detail-close')
+    expect(close.getAttribute('aria-label') ?? close.textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('analytics-detail').textContent).not.toMatch(/\bClose\b/)
+    expect(screen.getByTestId('analytics-detail-see-all').textContent).toMatch(CYRILLIC)
     expectUkrainianOnly()
   })
 })

@@ -1,17 +1,26 @@
-// CONTRACT_GAP: the exact average per month depends on the page's default range
-//   (the normalized range of an empty search); only its presence and the
-//   "/ month" suffix are asserted, the exact values are covered in
-//   localAnalytics.members.test.ts.
-// CONTRACT_GAP: bar widths and colours of MemberBreakdown are not asserted.
+// CONTRACT_GAP: the exact average per month of the old By member rows is gone
+//   with the redesign (the Members card shows amount and share only), so the
+//   old "average per month" test is replaced by a share-ordering test.
+// CONTRACT_GAP: the member avatar (initials, directory colour) of a Members
+//   card row has no test id; it is not asserted.
 //
-// Analytics page in a Family: By member and Received by sections with
-// hand-computed totals and shares, the member filter on every number, pending
-// entries excluded and counted, Personal unchanged.
-// Page-width additions: the members cell sits in the chart grid with its lg
-// order, the member filter stays outside the grid.
+// Analytics page in a Family: the segmented member filter, the Members card
+// with hand-computed totals and shares, the member filter on every figure
+// (including the previous period) but not on the pending note, Personal
+// unchanged. Rewritten for the redesigned page: the old native-select filter
+// and the By member / Received by sections became analytics-member-segment
+// buttons and the analytics-members card.
+//
+// "Today" is 2026-12-04 (fake timers fake Date only), so entries stamped "now"
+// are in this month. Hand-computed (UAH):
+//   Dec 1-4: e1 100 me, e2 300 olena, e3 100 left, e4 50 unknown payer,
+//            e5 25 USD pending (olena); income 4000 olena, 1000 me.
+//   Nov 1-4: n1 200 me, n2 400 olena.
+//   Spent 550 (previous 600), income 5000. By member: olena 300 (55 %), me 100
+//   (18 %), left 100 (18 %), unknown 50 (9 %); income olena 80 %, me 20 %.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
@@ -20,21 +29,21 @@ import type * as AppSettings from '@/lib/appSettings'
 import type { Expense, IncomeEntry } from '@/lib/domain'
 import type { ActiveSpaceState } from '@/lib/spaces/switcher'
 import { setLang, translate } from '@/i18n/core'
-import { formatAmount, formatMoney } from '@/i18n/format'
+import { formatMoney } from '@/i18n/format'
 import { getCurrencySettings } from '@/lib/appSettings'
 import { buildMemberDirectory } from '@/lib/memberStats'
 import { SpaceSwitchProvider } from '@/lib/spaces/switcher'
-import { getAllBudgets, getAllIncome, getExpensesForRange } from '@/lib/localDb'
+import { getAllBudgets, getAllExpenses, getAllIncome } from '@/lib/localDb'
 import { Route } from '@/routes/analytics'
 
 const fam = vi.hoisted(() => ({
-  getExpensesForRange: vi.fn(),
+  getAllExpenses: vi.fn(),
   getAllIncome: vi.fn(),
   getAllBudgets: vi.fn(),
 }))
 
 vi.mock('@/lib/localDb', () => ({
-  getExpensesForRange: vi.fn(),
+  getAllExpenses: vi.fn(),
   getAllIncome: vi.fn(),
   getAllBudgets: vi.fn(),
   spaceDb: vi.fn(() => fam),
@@ -45,14 +54,23 @@ vi.mock('@/lib/appSettings', async (importOriginal) => ({
 }))
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof ReactRouter>()),
-  Link: ({ to, search, children, ...rest }: { to: string; search?: unknown; children?: ReactNode } & Record<string, unknown>) => {
-    void search
-    return (
-      <a href={to} {...rest}>
-        {children}
-      </a>
-    )
-  },
+  Link: ({
+    to,
+    search,
+    children,
+    ...rest
+  }: {
+    to: string
+    search?: Record<string, string>
+    children?: ReactNode
+  } & Record<string, unknown>) => (
+    <a
+      href={search === undefined ? to : `${to}?${new URLSearchParams(search).toString()}`}
+      {...rest}
+    >
+      {children}
+    </a>
+  ),
 }))
 
 const FAMILY = { id: 'fam-1', name: 'Our home', role: 'owner' as const, readOnly: false }
@@ -61,36 +79,43 @@ const DIR = buildMemberDirectory(
     { id: 'u-me', displayName: 'Andrii', color: 'var(--chart-1)' },
     { id: 'u-olena', displayName: 'Olena', color: 'var(--chart-2)' },
     { id: 'u-left', displayName: 'Maksym', color: 'var(--chart-3)' },
+    { id: 'u-new', displayName: 'Zoe', color: 'var(--chart-4)' },
   ],
-  ['u-me', 'u-olena'],
+  ['u-me', 'u-olena', 'u-new'],
   'u-me',
 )
 const FOOD = { id: 'cat-food', name: 'Food', icon: '🍔' }
 const SALARY = { id: 'ic1', name: 'Salary', icon: '💼' }
-const fmt2 = (n: number) => formatAmount(n, 'en')
+const money = (n: number) => formatMoney(n, 'UAH', 'en')
 const switchTo = vi.fn()
+const navigate = vi.fn()
 
-function exp(id: string, amount: number, paidBy?: string, extra: Partial<Expense> = {}): Expense {
+function at(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(y, m - 1, d, 12).toISOString()
+}
+
+function exp(id: string, date: string, amount: number, paidBy?: string, extra: Partial<Expense> = {}): Expense {
   return {
     id,
     amount,
     currency: 'UAH',
     categoryId: FOOD.id,
     category: FOOD,
-    createdAt: new Date().toISOString(),
+    createdAt: at(date),
     ...(paidBy === undefined ? {} : { paidBy }),
     ...extra,
   }
 }
 
-function inc(id: string, amount: number, paidBy?: string): IncomeEntry {
+function inc(id: string, date: string, amount: number, paidBy?: string): IncomeEntry {
   return {
     id,
     amount,
     currency: 'UAH',
     categoryId: SALARY.id,
     category: SALARY,
-    createdAt: new Date().toISOString(),
+    createdAt: at(date),
     ...(paidBy === undefined ? {} : { paidBy }),
   }
 }
@@ -117,129 +142,325 @@ function renderPage(value: Partial<ActiveSpaceState>) {
   return { ...view, rerenderWith: (next: Partial<ActiveSpaceState>) => view.rerender(tree(next, client)) }
 }
 
+const text = (id: string) => screen.getByTestId(id).textContent
+const segment = (value: string) => {
+  const found = screen
+    .getAllByTestId('analytics-member-segment')
+    .find((s) => s.getAttribute('data-value') === value)
+  if (!found) throw new Error(`no segment ${value}`)
+  return found
+}
+const memberRow = (block: string, memberId: string) => {
+  const found = within(screen.getByTestId(block))
+    .getAllByTestId('analytics-member-row')
+    .find((r) => r.getAttribute('data-member-id') === memberId)
+  if (!found) throw new Error(`no ${block} row ${memberId}`)
+  return found
+}
+const memberIds = (block: string) =>
+  within(screen.getByTestId(block))
+    .getAllByTestId('analytics-member-row')
+    .map((r) => r.getAttribute('data-member-id'))
+const classesOf = (el: Element) => el.className.split(/\s+/)
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 4, 12))
   vi.resetAllMocks()
   setLang('en', { persist: false })
   vi.spyOn(Route, 'useSearch').mockReturnValue({})
+  vi.spyOn(Route, 'useNavigate').mockReturnValue(navigate as never)
   vi.mocked(getCurrencySettings).mockResolvedValue({ mainCurrency: 'UAH', fetchExchangeRates: true })
-  fam.getExpensesForRange.mockResolvedValue([
-    exp('e1', 100, 'u-me'),
-    exp('e2', 300, 'u-olena'),
-    exp('e3', 100, 'u-left'),
-    exp('e4', 50),
-    exp('e5', 25, 'u-olena', { currency: 'USD' }),
+  fam.getAllExpenses.mockResolvedValue([
+    exp('e1', '2026-12-02', 100, 'u-me'),
+    exp('e2', '2026-12-03', 300, 'u-olena'),
+    exp('e3', '2026-12-03', 100, 'u-left'),
+    exp('e4', '2026-12-04', 50),
+    exp('e5', '2026-12-04', 25, 'u-olena', { currency: 'USD' }),
+    exp('n1', '2026-11-02', 200, 'u-me'),
+    exp('n2', '2026-11-03', 400, 'u-olena'),
   ])
-  fam.getAllIncome.mockResolvedValue([inc('i1', 4000, 'u-olena'), inc('i2', 1000, 'u-me')])
+  fam.getAllIncome.mockResolvedValue([
+    inc('i1', '2026-12-01', 4000, 'u-olena'),
+    inc('i2', '2026-12-02', 1000, 'u-me'),
+  ])
   fam.getAllBudgets.mockResolvedValue([])
-  vi.mocked(getExpensesForRange).mockResolvedValue([exp('p1', 40)])
-  vi.mocked(getAllIncome).mockResolvedValue([inc('pi1', 900)])
+  vi.mocked(getAllExpenses).mockResolvedValue([exp('p1', '2026-12-02', 40)])
+  vi.mocked(getAllIncome).mockResolvedValue([inc('pi1', '2026-12-01', 900)])
   vi.mocked(getAllBudgets).mockResolvedValue([])
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   setLang('en', { persist: false })
 })
 
-describe('By member sections (hand-computed)', () => {
+describe('Members card (hand-computed)', () => {
   it('lists each payer with total and share of the spending', async () => {
     renderPage(familyValue())
 
     await screen.findByTestId('analytics-members-expense')
-    expect(screen.getByTestId('analytics-member-total-expense-u-olena').textContent).toBe(formatMoney(300, 'UAH'))
-    expect(screen.getByTestId('analytics-member-share-expense-u-olena').textContent).toBe('55%')
-    expect(screen.getByTestId('analytics-member-total-expense-u-me').textContent).toBe(formatMoney(100, 'UAH'))
-    expect(screen.getByTestId('analytics-member-share-expense-u-me').textContent).toBe('18%')
-    expect(screen.getByTestId('analytics-member-share-expense-u-left').textContent).toBe('18%')
-    expect(screen.getByTestId('analytics-member-total-expense-unknown').textContent).toBe(formatMoney(50, 'UAH'))
-    expect(screen.getByTestId('analytics-member-share-expense-unknown').textContent).toBe('9%')
-    expect(screen.getByTestId('analytics-member-expense-u-left').textContent).toContain('Maksym')
+    const olena = memberRow('analytics-members-expense', 'u-olena')
+    expect(within(olena).getByTestId('analytics-member-amount').textContent).toBe(money(300))
+    expect(within(olena).getByTestId('analytics-member-share').textContent).toBe('55%')
+    const me = memberRow('analytics-members-expense', 'u-me')
+    expect(within(me).getByTestId('analytics-member-amount').textContent).toBe(money(100))
+    expect(within(me).getByTestId('analytics-member-share').textContent).toBe('18%')
+    const left = memberRow('analytics-members-expense', 'u-left')
+    expect(within(left).getByTestId('analytics-member-share').textContent).toBe('18%')
+    expect(left.textContent).toContain('Maksym')
+    const unknown = memberRow('analytics-members-expense', 'unknown')
+    expect(within(unknown).getByTestId('analytics-member-amount').textContent).toBe(money(50))
+    expect(within(unknown).getByTestId('analytics-member-share').textContent).toBe('9%')
   })
 
-  it('shows an average per month for each member', async () => {
+  it('sorts the payers by amount, biggest first', async () => {
     renderPage(familyValue())
 
     await screen.findByTestId('analytics-members-expense')
-    const average = screen.getByTestId('analytics-member-average-expense-u-olena').textContent
-    expect(average).toContain('/ month')
-    expect(average).not.toBe(screen.getByTestId('analytics-member-average-expense-unknown').textContent)
+    const ids = memberIds('analytics-members-expense')
+    expect(ids[0]).toBe('u-olena')
+    expect(ids[ids.length - 1]).toBe('unknown')
+    expect(ids).toHaveLength(4)
   })
 
-  it('the Received by section covers income', async () => {
+  it('leaves out members without an amount in the period', async () => {
+    renderPage(familyValue())
+
+    await screen.findByTestId('analytics-members-expense')
+    expect(memberIds('analytics-members-expense')).not.toContain('u-new')
+    expect(memberIds('analytics-members-income')).not.toContain('u-left')
+  })
+
+  it('the Income block covers income', async () => {
     renderPage(familyValue())
 
     await screen.findByTestId('analytics-members-income')
-    expect(screen.getByTestId('analytics-member-total-income-u-olena').textContent).toBe(formatMoney(4000, 'UAH'))
-    expect(screen.getByTestId('analytics-member-share-income-u-olena').textContent).toBe('80%')
-    expect(screen.getByTestId('analytics-member-share-income-u-me').textContent).toBe('20%')
+    expect(memberIds('analytics-members-income')).toEqual(['u-olena', 'u-me'])
+    const olena = memberRow('analytics-members-income', 'u-olena')
+    expect(within(olena).getByTestId('analytics-member-amount').textContent).toBe(money(4000))
+    expect(within(olena).getByTestId('analytics-member-share').textContent).toBe('80%')
+    expect(
+      within(memberRow('analytics-members-income', 'u-me')).getByTestId('analytics-member-share').textContent,
+    ).toBe('20%')
   })
 
-  it('leaves the pending USD entry out of the member totals and counts it as today', async () => {
+  it('the card has its title and both block headings', async () => {
+    renderPage(familyValue())
+
+    const card = await screen.findByTestId('analytics-members')
+    expect(card.textContent).toContain('Members')
+    expect(screen.getByTestId('analytics-members-expense').textContent).toContain('Expenses')
+    expect(screen.getByTestId('analytics-members-income').textContent).toContain('Income')
+  })
+
+  it('a block without rows is not rendered', async () => {
+    fam.getAllIncome.mockResolvedValue([])
     renderPage(familyValue())
 
     await screen.findByTestId('analytics-members-expense')
-    expect(screen.getByTestId('analytics-member-total-expense-u-olena').textContent).toBe(formatMoney(300, 'UAH'))
-    expect(document.body.textContent).toContain('1 entry waiting for exchange rates')
+    expect(screen.queryByTestId('analytics-members-income')).toBeNull()
+  })
+
+  it('leaves the pending USD entry out of the member totals and counts it in the note', async () => {
+    renderPage(familyValue())
+
+    await screen.findByTestId('analytics-members-expense')
+    expect(
+      within(memberRow('analytics-members-expense', 'u-olena')).getByTestId('analytics-member-amount').textContent,
+    ).toBe(money(300))
+    expect(text('conversion-pending-note')).toBe('1 entry waiting for exchange rates')
   })
 
   it('has no member sections or filter in Personal, and Personal totals are the personal ones', async () => {
     renderPage({ spaceId: 'personal', family: FAMILY })
 
-    const total = await screen.findByTestId('analytics-total-spent')
-    expect(total.textContent).toContain(`${fmt2(40)} UAH`)
-    expect(screen.queryByTestId('analytics-members-expense')).toBeNull()
-    expect(screen.queryByTestId('analytics-members-income')).toBeNull()
-    expect(screen.queryByTestId('member-filter')).toBeNull()
-    expect(fam.getExpensesForRange).not.toHaveBeenCalled()
+    await screen.findByTestId('analytics-summary')
+    expect(text('analytics-spent')).toContain(money(40))
+    expect(screen.queryByTestId('analytics-members')).toBeNull()
+    expect(screen.queryByTestId('analytics-member-filter')).toBeNull()
+    expect(fam.getAllExpenses).not.toHaveBeenCalled()
   })
 
   it('has no member sections without a Family', async () => {
     renderPage({ spaceId: 'personal', family: null })
 
-    await screen.findByTestId('analytics-total-spent')
-    expect(screen.queryByTestId('analytics-members-expense')).toBeNull()
-    expect(screen.queryByTestId('member-filter')).toBeNull()
+    await screen.findByTestId('analytics-summary')
+    expect(screen.queryByTestId('analytics-members')).toBeNull()
+    expect(screen.queryByTestId('analytics-member-filter')).toBeNull()
+  })
+
+  it('has no member filter or card while the directory is unknown', async () => {
+    renderPage(familyValue({ directory: null }))
+
+    await screen.findByTestId('analytics-summary')
+    expect(screen.queryByTestId('analytics-member-filter')).toBeNull()
+    expect(screen.queryByTestId('analytics-members')).toBeNull()
   })
 })
 
-describe('member filter on every number', () => {
-  it('narrows totals, income and the member sections to one member', async () => {
+describe('member segments', () => {
+  it('lists All, the active members and a member who left, All selected', async () => {
+    renderPage(familyValue())
+
+    await screen.findByTestId('analytics-member-filter')
+    const segments = screen.getAllByTestId('analytics-member-segment')
+    expect(segments.map((s) => s.getAttribute('data-value'))).toEqual([
+      'all',
+      'u-me',
+      'u-olena',
+      'u-new',
+      'u-left',
+    ])
+    expect(segment('all').textContent).toBe(translate('en', 'members.all'))
+    expect(segment('u-olena').textContent).toBe('Olena')
+    expect(segment('u-left').textContent).toBe(translate('en', 'members.left', { name: 'Maksym' }))
+    expect(segment('all').getAttribute('aria-pressed')).toBe('true')
+    for (const value of ['u-me', 'u-olena', 'u-new', 'u-left']) {
+      expect(segment(value).getAttribute('aria-pressed'), value).toBe('false')
+    }
+    for (const s of segments) expect(s.tagName).toBe('BUTTON')
+  })
+
+  it('has the Member label', async () => {
+    renderPage(familyValue())
+
+    const filter = await screen.findByTestId('analytics-member-filter')
+    expect(filter.textContent).toContain(translate('en', 'members.member'))
+  })
+
+  it('sits under the period bar and above the summary, outside the grid', async () => {
+    renderPage(familyValue())
+
+    const filter = await screen.findByTestId('analytics-member-filter')
+    await screen.findByTestId('analytics-grid')
+    const bar = screen.getByTestId('analytics-period-bar')
+    const summary = screen.getByTestId('analytics-summary')
+    expect(bar.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(filter.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByTestId('analytics-page').contains(filter)).toBe(true)
+    expect(screen.getByTestId('analytics-grid').contains(filter)).toBe(false)
+  })
+
+  it('scrolls sideways when the segments do not fit', async () => {
+    renderPage(familyValue())
+
+    const filter = await screen.findByTestId('analytics-member-filter')
+    const scroller = [filter, ...Array.from(filter.querySelectorAll('*'))].find((el) =>
+      classesOf(el).includes('overflow-x-auto'),
+    )
+    expect(scroller).toBeTruthy()
+  })
+
+  it('narrows every figure to one member', async () => {
     renderPage(familyValue())
     await screen.findByTestId('analytics-members-expense')
-    expect(screen.getByTestId('analytics-total-spent').textContent).toContain(`${fmt2(550)} UAH`)
+    expect(text('analytics-spent')).toContain(money(550))
+    expect(text('analytics-income')).toContain(money(5000))
 
-    fireEvent.change(screen.getByTestId('member-filter'), { target: { value: 'u-olena' } })
+    fireEvent.click(segment('u-olena'))
 
-    await waitFor(() => expect(screen.getByTestId('analytics-total-spent').textContent).toContain(`${fmt2(300)} UAH`))
-    expect(screen.getByTestId('analytics-total-income').textContent).toContain(`${fmt2(4000)} UAH`)
-    expect(screen.queryByTestId('analytics-member-expense-u-me')).toBeNull()
-    expect(screen.getByTestId('analytics-member-share-expense-u-olena').textContent).toBe('100%')
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(300))
+    })
+    expect(text('analytics-income')).toContain(money(4000))
+    expect(segment('u-olena').getAttribute('aria-pressed')).toBe('true')
+    expect(segment('all').getAttribute('aria-pressed')).toBe('false')
   })
 
   it('a different member gives different numbers', async () => {
     renderPage(familyValue())
     await screen.findByTestId('analytics-members-expense')
 
-    fireEvent.change(screen.getByTestId('member-filter'), { target: { value: 'u-me' } })
+    fireEvent.click(segment('u-me'))
 
-    await waitFor(() => expect(screen.getByTestId('analytics-total-spent').textContent).toContain(`${fmt2(100)} UAH`))
-    expect(screen.getByTestId('analytics-total-income').textContent).toContain(`${fmt2(1000)} UAH`)
-    expect(document.body.textContent).not.toContain('waiting for exchange rates')
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(100))
+    })
+    expect(text('analytics-income')).toContain(money(1000))
   })
 
-  it('the filter lists the (left) member and All restores everything', async () => {
+  it('the previous period follows the member too', async () => {
     renderPage(familyValue())
     await screen.findByTestId('analytics-members-expense')
-    const select = screen.getByTestId<HTMLSelectElement>('member-filter')
-    expect(Array.from(select.options).map((o) => o.textContent)).toContain(
-      translate('en', 'members.left', { name: 'Maksym' }),
-    )
+    // Everyone: 550 now, 600 in 1-4 Nov -> -8 %.
+    expect(text('analytics-spent-change')).toContain('−8%')
 
-    fireEvent.change(select, { target: { value: 'u-left' } })
-    await waitFor(() => expect(screen.getByTestId('analytics-total-spent').textContent).toContain(`${fmt2(100)} UAH`))
-    fireEvent.change(select, { target: { value: 'all' } })
+    fireEvent.click(segment('u-me'))
+    // Andrii: 100 now, 200 before -> -50 %.
+    await waitFor(() => {
+      expect(text('analytics-spent-change')).toContain('−50%')
+    })
 
-    await waitFor(() => expect(screen.getByTestId('analytics-total-spent').textContent).toContain(`${fmt2(550)} UAH`))
+    fireEvent.click(segment('u-olena'))
+    // Olena: 300 now, 400 before -> -25 %.
+    await waitFor(() => {
+      expect(text('analytics-spent-change')).toContain('−25%')
+    })
+  })
+
+  it('a member without entries in the previous period has no data to compare with', async () => {
+    renderPage(familyValue())
+    await screen.findByTestId('analytics-members-expense')
+
+    fireEvent.click(segment('u-left'))
+
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(100))
+    })
+    expect(text('analytics-spent-change')).toContain('No data for 1–4 Nov')
+  })
+
+  it('a member without entries in the period gets the empty card', async () => {
+    renderPage(familyValue())
+    await screen.findByTestId('analytics-members-expense')
+
+    fireEvent.click(segment('u-new'))
+
+    const empty = await screen.findByTestId('analytics-empty')
+    expect(empty.textContent).toContain('Nothing recorded in December 2026')
+    expect(screen.queryByTestId('analytics-summary')).toBeNull()
+    expect(screen.getByTestId('analytics-member-filter')).toBeTruthy()
+  })
+
+  it('does not change the pending note', async () => {
+    renderPage(familyValue())
+    await screen.findByTestId('analytics-members-expense')
+    expect(text('conversion-pending-note')).toBe('1 entry waiting for exchange rates')
+
+    fireEvent.click(segment('u-me'))
+
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(100))
+    })
+    expect(text('conversion-pending-note')).toBe('1 entry waiting for exchange rates')
+  })
+
+  it('hides the Members card while a member is selected and brings it back with All', async () => {
+    renderPage(familyValue())
+    await screen.findByTestId('analytics-members')
+
+    fireEvent.click(segment('u-olena'))
+    await waitFor(() => {
+      expect(screen.queryByTestId('analytics-members')).toBeNull()
+    })
+
+    fireEvent.click(segment('all'))
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(550))
+    })
+    expect(screen.getByTestId('analytics-members')).toBeTruthy()
+  })
+
+  it('keeps the old content on screen while the filter changes', async () => {
+    renderPage(familyValue())
+    await screen.findByTestId('analytics-members-expense')
+
+    fireEvent.click(segment('u-olena'))
+
+    expect(screen.queryByTestId('analytics-loading')).toBeNull()
+    expect(screen.queryByTestId('analytics-loading-status')).toBeNull()
   })
 })
 
@@ -247,72 +468,86 @@ describe('switching space', () => {
   it('shows the other space’s numbers without a reload', async () => {
     const view = renderPage(familyValue())
     await screen.findByTestId('analytics-members-expense')
-    expect(screen.getByTestId('analytics-total-spent').textContent).toContain(`${fmt2(550)} UAH`)
+    expect(text('analytics-spent')).toContain(money(550))
 
     view.rerenderWith({ spaceId: 'personal', family: FAMILY })
 
-    await waitFor(() => expect(screen.getByTestId('analytics-total-spent').textContent).toContain(`${fmt2(40)} UAH`))
-    expect(screen.queryByTestId('analytics-members-expense')).toBeNull()
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(40))
+    })
+    expect(screen.queryByTestId('analytics-members')).toBeNull()
 
     view.rerenderWith(familyValue())
 
-    await waitFor(() => expect(screen.getByTestId('analytics-total-spent').textContent).toContain(`${fmt2(550)} UAH`))
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(550))
+    })
     expect(screen.getByTestId('analytics-members-expense')).toBeTruthy()
+  })
+
+  it('the member filter goes back to All when the space changes', async () => {
+    const view = renderPage(familyValue())
+    await screen.findByTestId('analytics-members-expense')
+    fireEvent.click(segment('u-olena'))
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(300))
+    })
+
+    view.rerenderWith({ spaceId: 'personal', family: FAMILY })
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(40))
+    })
+    view.rerenderWith(familyValue())
+
+    await waitFor(() => {
+      expect(text('analytics-spent')).toContain(money(550))
+    })
+    expect(segment('all').getAttribute('aria-pressed')).toBe('true')
   })
 })
 
 describe('Family analytics layout', () => {
-  const classesOf = (el: Element) => el.className.split(/\s+/)
   const cellIds = () =>
-    Array.from(screen.getByTestId('analytics-chart-grid').children).map((c) => c.getAttribute('data-testid'))
+    Array.from(screen.getByTestId('analytics-grid').children).map((c) => c.getAttribute('data-testid'))
 
-  it('the members cell is a grid cell with lg order 5 holding both member sections', async () => {
+  it('the Members card is the last grid cell, in the left column of the fourth row', async () => {
     renderPage(familyValue())
 
     const members = await screen.findByTestId('analytics-members')
-    const grid = screen.getByTestId('analytics-chart-grid')
-    expect(members.parentElement).toBe(grid)
-    const classes = classesOf(members)
-    for (const token of ['flex', 'min-w-0', 'flex-col', 'gap-8', 'lg:order-5']) {
-      expect(classes, token).toContain(token)
-    }
+    expect(members.parentElement).toBe(screen.getByTestId('analytics-grid'))
+    expect(classesOf(members)).toEqual(expect.arrayContaining(['lg:col-start-1', 'lg:row-start-4']))
     expect(members.contains(screen.getByTestId('analytics-members-expense'))).toBe(true)
     expect(members.contains(screen.getByTestId('analytics-members-income'))).toBe(true)
+    const ids = cellIds()
+    expect(ids[ids.length - 1]).toBe('analytics-members')
   })
 
-  it('Family cells keep DOM order and the odd count makes "Over time" span both columns', async () => {
+  it('Family cells keep the phone order', async () => {
     renderPage(familyValue())
 
     await screen.findByTestId('analytics-members')
     expect(cellIds()).toEqual([
-      'analytics-category-donut',
-      'analytics-income-donut',
-      'analytics-members',
-      'analytics-timeline',
+      'analytics-where',
+      'analytics-pace',
       'analytics-monthly',
+      'analytics-largest',
+      'analytics-members',
     ])
-    expect(classesOf(screen.getByTestId('analytics-timeline'))).toContain('lg:order-6')
-    expect(classesOf(screen.getByTestId('analytics-timeline'))).toContain('lg:col-span-2')
-    for (const id of cellIds().filter((c) => c !== 'analytics-timeline')) {
-      expect(classesOf(screen.getByTestId(String(id))), String(id)).not.toContain('lg:col-span-2')
-    }
   })
 
-  it('the member filter is outside the chart grid', async () => {
-    renderPage(familyValue())
-
-    await screen.findByTestId('analytics-members')
-    const filter = screen.getByTestId('member-filter')
-    expect(screen.getByTestId('analytics-page').contains(filter)).toBe(true)
-    expect(screen.getByTestId('analytics-chart-grid').contains(filter)).toBe(false)
-  })
-
-  it('Personal has no members cell and an even four-cell grid', async () => {
+  it('Personal has no Members cell', async () => {
     renderPage({ spaceId: 'personal', family: FAMILY })
 
-    await screen.findByTestId('analytics-chart-grid')
+    await screen.findByTestId('analytics-grid')
     expect(screen.queryByTestId('analytics-members')).toBeNull()
-    expect(cellIds()).toHaveLength(4)
-    expect(classesOf(screen.getByTestId('analytics-timeline'))).not.toContain('lg:col-span-2')
+    expect(cellIds()).toEqual(['analytics-where', 'analytics-pace', 'analytics-monthly', 'analytics-largest'])
+  })
+
+  it('a read-only Family copy shows the same page', async () => {
+    renderPage(familyValue({ readOnly: true, family: { ...FAMILY, readOnly: true } }))
+
+    await screen.findByTestId('analytics-members')
+    expect(screen.getByTestId('analytics-member-filter')).toBeTruthy()
+    expect(text('analytics-spent')).toContain(money(550))
   })
 })

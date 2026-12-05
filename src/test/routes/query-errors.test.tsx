@@ -1,7 +1,10 @@
-// The analytics route also reads the currency settings (useCurrencySettings).
-// Under the mocked '@/lib/localDb' above (getLocalStore returns undefined),
-// getCurrencySettings never throws and falls back to its defaults, so the page
-// settles on analytics-total-spent (the currency select no longer exists).
+// The analytics route reads the shared expenses, income and budgets queries
+// (getAllExpenses, getAllIncome, getAllBudgets) and the currency settings
+// (useCurrencySettings). Under the mocked '@/lib/localDb' above
+// (getLocalStore returns undefined), getCurrencySettings never throws and falls
+// back to its defaults. With every query empty the page settles on the empty
+// period card (analytics-empty); Route.useSearch() and Route.useNavigate() are
+// spied because no router is mounted.
 //
 // The Transactions page reads Route.useSearch() and Route.useNavigate(); no
 // router is mounted, so both are spied in beforeEach (an empty search = no
@@ -139,7 +142,10 @@ function mockHealthyData() {
 beforeEach(() => {
   vi.resetAllMocks()
   mockHealthyData()
+  // The Analytics page reads the search and navigates (period bar, URL
+  // cleanup); no router is mounted.
   vi.spyOn(AnalyticsRoute, 'useSearch').mockReturnValue({})
+  vi.spyOn(AnalyticsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
   // The Transactions page calls both hooks; no router is mounted.
   vi.spyOn(TransactionsRoute, 'useSearch').mockReturnValue({})
   vi.spyOn(TransactionsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
@@ -163,7 +169,7 @@ describe('Analytics page query error', () => {
     ],
     [
       'expenses',
-      () => vi.mocked(getExpensesForRange).mockRejectedValue(new Error('boom')),
+      () => vi.mocked(getAllExpenses).mockRejectedValue(new Error('boom')),
     ],
   ]
 
@@ -177,6 +183,22 @@ describe('Analytics page query error', () => {
       await screen.findByTestId('query-error')
       expect(screen.queryByTestId('analytics-loading')).toBeNull()
       expect(screen.getByTestId('query-error-retry')).toBeTruthy()
+    },
+  )
+
+  it.each(failures)(
+    'keeps the title and the period bar and drops the content when %s fails',
+    async (_name, fail) => {
+      fail()
+
+      renderPage(AnalyticsRoute)
+
+      await screen.findByTestId('query-error')
+      expect(screen.getByTestId('analytics-title')).toBeTruthy()
+      expect(screen.getByTestId('analytics-period-bar')).toBeTruthy()
+      expect(screen.queryByTestId('analytics-empty')).toBeNull()
+      expect(screen.queryByTestId('analytics-summary')).toBeNull()
+      expect(screen.queryByTestId('analytics-grid')).toBeNull()
     },
   )
 
@@ -205,14 +227,33 @@ describe('Analytics page query error', () => {
     await waitFor(() => {
       expect(getAllIncome).toHaveBeenCalledTimes(2)
     })
-    await screen.findByTestId('analytics-total-spent')
+    await screen.findByTestId('analytics-empty')
     expect(screen.queryByTestId('query-error')).toBeNull()
+  })
+
+  it('Retry does not refetch the queries that succeeded', async () => {
+    vi.mocked(getAllIncome)
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue([])
+
+    renderPage(AnalyticsRoute)
+    await screen.findByTestId('query-error')
+    const expenseCalls = vi.mocked(getAllExpenses).mock.calls.length
+    const budgetCalls = vi.mocked(getAllBudgets).mock.calls.length
+
+    fireEvent.click(screen.getByTestId('query-error-retry'))
+
+    await waitFor(() => {
+      expect(getAllIncome).toHaveBeenCalledTimes(2)
+    })
+    expect(vi.mocked(getAllExpenses).mock.calls.length).toBe(expenseCalls)
+    expect(vi.mocked(getAllBudgets).mock.calls.length).toBe(budgetCalls)
   })
 
   it('shows no error block when every query succeeds', async () => {
     renderPage(AnalyticsRoute)
 
-    await screen.findByTestId('analytics-total-spent')
+    await screen.findByTestId('analytics-empty')
     expect(screen.queryByTestId('query-error')).toBeNull()
     expect(screen.queryByTestId('analytics-loading')).toBeNull()
   })
