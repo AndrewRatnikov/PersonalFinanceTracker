@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Category, Expense } from '@/lib/domain'
 import type { ExpenseDrawerInitial } from '@/lib/expenseDraft'
 import type { CustomizeSource } from '@/components/index/RepeatLastChips'
-import { LONG_PRESS_MS, RepeatLastChips } from '@/components/index/RepeatLastChips'import { addExpense, deleteExpense } from '@/lib/localDb'
+import { addExpense, deleteExpense } from '@/lib/localDb'
+import { LONG_PRESS_MS, RepeatLastChips } from '@/components/index/RepeatLastChips'
 
 vi.mock('@/lib/localDb', () => ({
   addExpense: vi.fn(),
