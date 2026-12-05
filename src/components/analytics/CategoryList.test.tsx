@@ -294,7 +294,7 @@ describe('CategoryList rows', () => {
     renderList({ expenseRows: [OTHER, TAXI] })
 
     expect(
-      within(rowByKey(OTHER_CATEGORY_KEY)).getByTestId('analytics-category-change').textContent?.trim(),
+      within(rowByKey(OTHER_CATEGORY_KEY)).getByTestId('analytics-category-change').textContent.trim(),
     ).toBe('—')
   })
 
@@ -303,7 +303,7 @@ describe('CategoryList rows', () => {
 
     for (const r of rowsOf()) {
       const change = within(r).queryByTestId('analytics-category-change')
-      expect(change?.textContent?.trim()).toBe('—')
+      expect(change?.textContent.trim()).toBe('—')
     }
   })
 

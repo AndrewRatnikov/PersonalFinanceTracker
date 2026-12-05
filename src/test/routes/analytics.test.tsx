@@ -386,7 +386,7 @@ describe('analytics page: a period from the URL', () => {
     expect(text('analytics-pace-caption')).toBe('No October data to compare with yet')
     expect(screen.queryByTestId('analytics-pace-legend-previous')).toBeNull()
     for (const r of rows()) {
-      expect(within(r).getByTestId('analytics-category-change').textContent?.trim()).toBe('—')
+      expect(within(r).getByTestId('analytics-category-change').textContent.trim()).toBe('—')
     }
   })
 
