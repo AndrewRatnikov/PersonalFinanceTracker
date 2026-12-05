@@ -148,6 +148,9 @@ code {
   }
   body {
     @apply bg-background text-foreground;
+    /* No sideways page scroll on phones from one over-wide element; clip (not
+       hidden) keeps position: sticky working. */
+    overflow-x: clip;
   }
   html {
     @apply font-sans;

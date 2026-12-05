@@ -398,7 +398,8 @@ export function AddEntryForm({
               aria-invalid={dateInvalid || undefined}
               disabled={busy}
               className={cn(
-                'h-11 w-full rounded-md border bg-background px-3 text-sm',
+                // 16 px on phones: iOS zooms the page into a smaller field.
+                'h-11 w-full rounded-md border bg-background px-3 text-base sm:text-sm',
                 dateInvalid ? 'border-destructive' : 'border-input',
               )}
             />

@@ -598,3 +598,65 @@ describe('AddEntryBar: reporting its height', () => {
     expect(screen.getByTestId('add-bar')).toBeTruthy()
   })
 })
+
+// A visualViewport stand-in: the keyboard shrinks it while window.innerHeight
+// (the layout viewport) stays, as on iOS Safari.
+class FakeVisualViewport extends EventTarget {
+  height = window.innerHeight
+  offsetTop = 0
+  openKeyboard(px: number) {
+    this.height = window.innerHeight - px
+    this.dispatchEvent(new Event('resize'))
+  }
+}
+
+describe('AddEntryBar: the on-screen keyboard', () => {
+  let viewport: FakeVisualViewport
+
+  beforeEach(() => {
+    viewport = new FakeVisualViewport()
+    vi.stubGlobal('visualViewport', viewport)
+  })
+
+  it('leaves the sheet at the bottom while no keyboard is open', async () => {
+    renderBar({ sheet: expenseSheet() })
+
+    const sheet = await screen.findByTestId('add-sheet')
+    expect(sheet.style.bottom).toBe('')
+    expect(sheet.hasAttribute('data-keyboard-open')).toBe(false)
+  })
+
+  it('lifts the sheet above the keyboard and caps it to the visible area', async () => {
+    renderBar({ sheet: expenseSheet() })
+    const sheet = await screen.findByTestId('add-sheet')
+
+    act(() => viewport.openKeyboard(300))
+
+    const visible = window.innerHeight - 300
+    expect(sheet.style.bottom).toBe('300px')
+    expect(sheet.style.maxHeight).toBe(`calc(${visible}px - 1rem)`)
+    expect(sheet.getAttribute('data-keyboard-open')).toBe('true')
+  })
+
+  it('scrolls the focused field into view when the keyboard opens', async () => {
+    renderBar({ sheet: expenseSheet() })
+    await screen.findByTestId('add-sheet')
+    const amount = amountInput()
+    amount.focus()
+    vi.mocked(Element.prototype.scrollIntoView).mockClear()
+
+    act(() => viewport.openKeyboard(300))
+
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+
+  it('drops back to the bottom when the keyboard closes', async () => {
+    renderBar({ sheet: expenseSheet() })
+    const sheet = await screen.findByTestId('add-sheet')
+    act(() => viewport.openKeyboard(300))
+
+    act(() => viewport.openKeyboard(0))
+
+    expect(sheet.style.bottom).toBe('')
+  })
+})

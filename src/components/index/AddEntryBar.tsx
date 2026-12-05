@@ -7,6 +7,7 @@ import type { EntryKind } from '@/components/index/AddEntryForm'
 import { useT } from '@/i18n'
 import { useSpaceAccess } from '@/lib/spaces/switcher'
 import { useCloseOnBack } from '@/lib/useCloseOnBack'
+import { useKeyboardInset } from '@/lib/useKeyboardInset'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -79,6 +80,19 @@ export function AddEntryBar({
 
   const close = () => onSheetChange(null)
   useCloseOnBack(sheet !== null, close)
+
+  // iOS Safari keeps the layout viewport when the keyboard opens, so the
+  // bottom sheet would sit behind it: lift it by the covered strip, cap it to
+  // the visible area and keep the focused field in view.
+  const keyboard = useKeyboardInset(sheet !== null)
+  const keyboardOpen = keyboard.bottom > 0
+  useEffect(() => {
+    if (!keyboardOpen) return
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && contentRef.current?.contains(focused)) {
+      focused.scrollIntoView({ block: 'nearest' })
+    }
+  }, [keyboardOpen, keyboard.bottom, keyboard.visibleHeight])
 
   const open = (kind: EntryKind, initial?: ExpenseDrawerInitial) => {
     const next: AddSheetState = { kind, nonce: nextNonce() }
@@ -156,7 +170,20 @@ export function AddEntryBar({
                 )
               target?.focus()
             }}
-            className="max-h-[90dvh] gap-0 overflow-y-auto rounded-t-xl pb-[env(safe-area-inset-bottom)]"
+            data-keyboard-open={keyboardOpen || undefined}
+            style={
+              keyboardOpen
+                ? {
+                    bottom: keyboard.bottom,
+                    maxHeight:
+                      keyboard.visibleHeight !== null
+                        ? `calc(${keyboard.visibleHeight}px - 1rem)`
+                        : undefined,
+                    paddingBottom: 0,
+                  }
+                : undefined
+            }
+            className="max-h-[90dvh] gap-0 overflow-y-auto overscroll-contain rounded-t-xl pb-[env(safe-area-inset-bottom)]"
           >
             <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
               <SheetTitle
