@@ -25,6 +25,9 @@ interface PaceChartProps {
 function PaceChart({ series, period, today, hasPrevious, mainCurrency, className }: PaceChartProps) {
   const { t, lang } = useT()
   const previousFull = previousFullPeriod(period, today)
+  // In the right part of the axis (always on a complete period, where the dot
+  // sits on the last day) the amount goes left of the dot so it isn't clipped.
+  const labelOnLeft = series.todayIndex > series.points.length * 0.6
 
   let caption: { text: string; tone: TrendTone; direction: TrendDirection | null } | null = null
   if (series.hasSpending) {
@@ -113,7 +116,7 @@ function PaceChart({ series, period, today, hasPrevious, mainCurrency, className
                   stroke="var(--background)"
                   label={{
                     value: formatShortMoney(series.currentTotal, mainCurrency, lang),
-                    position: 'right',
+                    position: labelOnLeft ? 'left' : 'right',
                     fontSize: 11,
                     fill: 'var(--foreground)',
                   }}
