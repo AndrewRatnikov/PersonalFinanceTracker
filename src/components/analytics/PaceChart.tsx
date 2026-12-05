@@ -20,13 +20,44 @@ interface PaceChartProps {
   className?: string
 }
 
+interface PaceEndLabelProps {
+  text: string
+  alignEnd: boolean
+  // Injected by Recharts: the bounding box of the end-point dot.
+  viewBox?: { x: number; y: number; width: number; height: number }
+}
+
+// The amount at the last point of the current line, drawn above the dot. The
+// cumulative current line only climbs towards the dot, so nothing of it lies
+// above the dot; a halo in the card colour hides the dashed previous line
+// wherever it crosses the text. It renders in the dot's layer, above the lines.
+function PaceEndLabel({ text, alignEnd, viewBox }: PaceEndLabelProps) {
+  if (!viewBox) return null
+  return (
+    <text
+      x={viewBox.x + viewBox.width / 2}
+      y={viewBox.y - 6}
+      textAnchor={alignEnd ? 'end' : 'start'}
+      fontSize={11}
+      fill="var(--foreground)"
+      stroke="var(--card)"
+      strokeWidth={6}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+    >
+      {text}
+    </text>
+  )
+}
+
 // Cumulative spending of the period (solid accent line) against the whole
 // previous unit (dashed), with a caption comparing them at today's day.
 function PaceChart({ series, period, today, hasPrevious, mainCurrency, className }: PaceChartProps) {
   const { t, lang } = useT()
   const previousFull = previousFullPeriod(period, today)
   // In the right part of the axis (always on a complete period, where the dot
-  // sits on the last day) the amount goes left of the dot so it isn't clipped.
+  // sits on the last day) the amount ends at the dot, so it stays inside the
+  // plot; elsewhere it starts at the dot.
   const labelOnLeft = series.todayIndex > series.points.length * 0.6
 
   let caption: { text: string; tone: TrendTone; direction: TrendDirection | null } | null = null
@@ -78,7 +109,7 @@ function PaceChart({ series, period, today, hasPrevious, mainCurrency, className
           </p>
           <div data-testid="analytics-pace-chart" className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={series.points} margin={{ top: 16, right: 48, bottom: 0, left: 0 }}>
+              <LineChart data={series.points} margin={{ top: 24, right: 48, bottom: 0, left: 0 }}>
                 <XAxis
                   dataKey="day"
                   tickLine={false}
@@ -114,12 +145,12 @@ function PaceChart({ series, period, today, hasPrevious, mainCurrency, className
                   r={4}
                   fill="var(--chart-accent)"
                   stroke="var(--background)"
-                  label={{
-                    value: formatShortMoney(series.currentTotal, mainCurrency, lang),
-                    position: labelOnLeft ? 'left' : 'right',
-                    fontSize: 11,
-                    fill: 'var(--foreground)',
-                  }}
+                  label={
+                    <PaceEndLabel
+                      text={formatShortMoney(series.currentTotal, mainCurrency, lang)}
+                      alignEnd={labelOnLeft}
+                    />
+                  }
                 />
               </LineChart>
             </ResponsiveContainer>
