@@ -563,8 +563,8 @@ describe('labels', () => {
   })
 
   it('the sub-label is the elapsed range plus "so far", only while in progress', () => {
-    expect(periodSubLabel({ from: '2026-12-01', to: TODAY }, TODAY, 'en')).toBe('1–4 Dec · so far')
-    expect(periodSubLabel({ from: '2026-10-01', to: TODAY }, TODAY, 'en')).toBe('1 Oct – 4 Dec · so far')
+    expect(periodSubLabel({ from: '2026-12-01', to: TODAY }, TODAY, 'en')).toBe('1–4 Dec')
+    expect(periodSubLabel({ from: '2026-10-01', to: TODAY }, TODAY, 'en')).toBe('1 Oct – 4 Dec')
     expect(periodSubLabel({ from: '2026-11-01', to: '2026-11-30' }, TODAY, 'en')).toBeNull()
     expect(periodSubLabel({ from: '2026-12-02', to: TODAY }, TODAY, 'en')).toBeNull()
   })

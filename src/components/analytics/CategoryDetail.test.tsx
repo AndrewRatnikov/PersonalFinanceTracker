@@ -363,7 +363,7 @@ describe('CategoryDetail chart', () => {
   })
 
   it('the average label reads "avg …"', () => {
-    renderDetail()
+    renderDetail({ data: data({ average: 816.2 }) })
 
     expect(text('analytics-detail-avg-label')).toMatch(/^avg 816/)
   })
