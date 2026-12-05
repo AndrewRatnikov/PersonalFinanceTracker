@@ -1,6 +1,6 @@
 # Without a budget, the month figures live in the dashboard hero, and `BudgetSummaryCard` only appears once a budget is set
 
-- **Status:** Accepted. Supersedes the 2026-10-04 layout from `run_20261004_215444`.
+- **Status:** Superseded by [2026-12-04-home-hero-and-budget-card-replaced-by-totals-and-attention](2026-12-04-home-hero-and-budget-card-replaced-by-totals-and-attention.md)
 - **Date:** 2026-10-05
 - **Source:** orchestrator runs `run_20261004_215444` (first attempt) and `run_20261005_205735` (final)
 - **Code:** `src/components/index/DashboardSummarySection.tsx`, `DashboardSummarySection.test.tsx`

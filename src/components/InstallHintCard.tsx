@@ -19,8 +19,9 @@ import {
 } from '@/components/ui/card'
 
 // One-time iOS Safari hint (spec §6.1): Safari may clear a website's data, an
-// app on the Home Screen keeps it.
-export function InstallHintCard() {
+// app on the Home Screen keeps it. `onHide` tells the attention row it was
+// dismissed.
+export function InstallHintCard({ onHide }: { onHide?: () => void } = {}) {
   const [show] = useState(() => shouldShowInstallHint())
   const [dismissed, setDismissed] = useState(false)
   const queryClient = useQueryClient()
@@ -35,6 +36,7 @@ export function InstallHintCard() {
 
   const handleDismiss = async () => {
     setDismissed(true)
+    onHide?.()
     try {
       await updateAppSettings({ installHintDismissed: true })
     } catch (err) {

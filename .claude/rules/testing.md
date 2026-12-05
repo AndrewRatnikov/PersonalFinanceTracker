@@ -58,3 +58,15 @@ must change a value (Radix Select can't be driven by `fireEvent` in jsdom).
 - Do: run `npm run test` with Node 24 (for example
   `PATH=$HOME/.nvm/versions/node/v24.11.1/bin:$PATH npm run test`). Check
   `node -v` before treating a mass `localStorage` failure as a code bug.
+
+## Render helpers reset mocks: set a custom implementation after them
+
+- Symptom: a test that saves something and expects the refetched data
+  (e.g. totals or feed rows after Save) still sees the empty first response.
+- Cause: helpers such as `renderHome` in `src/test/routes/index.test.tsx` call
+  `vi.mocked(fn).mockResolvedValue(...)`, which replaces any
+  `mockImplementation` set before the helper ran.
+- Do: set `mockImplementation(() => Promise.resolve([...store]))` after
+  `await renderHome(...)` and before the action that triggers the refetch,
+  or pass the implementation into the helper. For a mocked `Promise<void>`
+  function, use `mockResolvedValue(undefined)`; a value fails tsc.

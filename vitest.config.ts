@@ -12,5 +12,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Node 25+ ships its own global localStorage, which shadows jsdom's
+    execArgv: ['--no-experimental-webstorage'],
   },
 })

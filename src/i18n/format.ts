@@ -66,6 +66,24 @@ export function formatDay(date: DateInput, lang: Lang = getLang()): string {
   )
 }
 
+// Feed day headers: "Thu, Dec 4" / "чт, 4 груд."
+export function formatDayWithWeekday(date: DateInput, lang: Lang = getLang()): string {
+  return new Intl.DateTimeFormat(localeOf(lang), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(toDate(date))
+}
+
+// "12/04/2026" (en) / "04.12.2026" (uk)
+export function formatNumericDate(date: DateInput, lang: Lang = getLang()): string {
+  return new Intl.DateTimeFormat(localeOf(lang), {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(toDate(date))
+}
+
 // "October 2026" / "жовтень 2026" (without the Ukrainian "р.")
 export function formatMonth(date: DateInput, lang: Lang = getLang()): string {
   const parts = new Intl.DateTimeFormat(localeOf(lang), {

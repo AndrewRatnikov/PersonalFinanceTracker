@@ -10,7 +10,7 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 |---|---|---|
 | [2026-09-29](2026-09-29-cross-month-expense-move-order.md) | Moving an expense to another month writes the new chunk before removing it from the old one | Superseded by [2026-10-22](2026-10-22-sync-ready-local-data.md) |
 | [2026-09-30](2026-09-30-one-currency-at-a-time-no-conversion.md) | Totals are computed in one currency at a time; other currencies are listed, not converted | Superseded by [2026-10-15](2026-10-15-main-currency-stored-nbu-conversion.md) |
-| [2026-10-05](2026-10-05-no-budget-dashboard-layout.md) | Without a budget, the month figures live in the dashboard hero, and `BudgetSummaryCard` only appears once a budget is set | Accepted |
+| [2026-10-05](2026-10-05-no-budget-dashboard-layout.md) | Without a budget, the month figures live in the dashboard hero, and `BudgetSummaryCard` only appears once a budget is set | Superseded by [2026-12-04](2026-12-04-home-hero-and-budget-card-replaced-by-totals-and-attention.md) |
 | [2026-10-07](2026-10-07-decrypt-errors-from-queries-and-mutations.md) | A decrypt error from any query *or* mutation opens the Data problem screen and is never retried | Accepted |
 | [2026-10-07](2026-10-07-recovery-key-confirmation.md) | The vault is usable before the recovery key is saved; an unconfirmed key is tracked and confirmed with a full random group | Accepted |
 | [2026-10-08](2026-10-08-backup-restore-rules.md) | A backup restore is one transaction, with explicit replace and merge rules | Superseded by [2026-10-28](2026-10-28-spaces-personal-plus-family-space-key-identity.md) |
@@ -34,6 +34,10 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-11-01](2026-11-01-one-page-width-shared-with-the-header.md) | One page width shared with the header | Accepted |
 | [2026-11-01](2026-11-01-desktop-layouts-keep-dom-order-lg-grid-placement.md) | Desktop layouts keep the phone DOM order and place cells with lg-only grid classes | Accepted |
 | [2026-11-20](2026-11-20-localdb-split-into-db-modules-behind-barrel.md) | localDb.ts is split into layered `src/lib/db/` modules behind an unchanged barrel that db files never import | Accepted |
+| [2026-12-04](2026-12-04-home-add-host-switched-in-js-at-1024.md) | Home switches only its add host and its totals/feed variants in JS at 1024 px; everything else stays one tree | Accepted |
+| [2026-12-04](2026-12-04-home-hero-and-budget-card-replaced-by-totals-and-attention.md) | Home drops the summary hero and budget card; it shows Today and This month, and budgets surface only as attention items | Accepted |
+| [2026-12-04](2026-12-04-home-add-sheet-closes-on-back-via-same-url-history-entry.md) | Home adds through its own local sheet; system back closes it through a same-URL history entry | Accepted |
+| [2026-12-04](2026-12-04-attention-row-decides-message-visibility.md) | The attention row decides each message's visibility; banners only report onHide | Accepted |
 
 ## Where else decisions live
 

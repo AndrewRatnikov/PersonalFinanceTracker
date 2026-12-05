@@ -18,8 +18,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
 // Dashboard backup reminder (spec §6.2): "Last backup: N days ago.
-// [Back up now] [Later]". The rule lives in backupReminder.ts.
-export function BackupReminderBanner() {
+// [Back up now] [Later]". The rule lives in backupReminder.ts. `onHide`
+// tells the attention row it was put away (Later, or a saved backup).
+export function BackupReminderBanner({
+  onHide,
+}: { onHide?: () => void } = {}) {
   const queryClient = useQueryClient()
   const [hidden, setHidden] = useState(false)
   const [pending, setPending] = useState(false)
@@ -37,6 +40,7 @@ export function BackupReminderBanner() {
       const result = await downloadBackup()
       if (result.status === 'saved') {
         toast.success(t('toasts.backupSaved'))
+        onHide?.()
         await queryClient.invalidateQueries({
           queryKey: BACKUP_REMINDER_QUERY_KEY,
         })
@@ -51,6 +55,7 @@ export function BackupReminderBanner() {
 
   const handleLater = async () => {
     setHidden(true)
+    onHide?.()
     try {
       await snoozeBackupReminder()
     } catch (err) {
