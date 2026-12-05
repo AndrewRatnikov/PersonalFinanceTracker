@@ -25,5 +25,36 @@
       "src/routes/__root.tsx",
       "scripts/precacheCheck.ts"
     ]
+  },
+  "render": {
+    "setup": ".claude/render/setup.mjs",
+    "server": "dev",
+    "portArgs": [
+      "--",
+      "--port",
+      "{port}",
+      "--strictPort"
+    ],
+    "now": "2026-09-15T12:00:00Z",
+    "timezone": "UTC",
+    "viewports": {
+      "desktop": [
+        1280,
+        800
+      ],
+      "mobile": [
+        390,
+        844
+      ]
+    },
+    "fixtures": {
+      "no-budget": "Local vault created and unlocked (no account). This month (1-14 Sep): 13 UAH expenses in Food, Transport, Coffee, Rent, Entertainment plus one 45 USD subscription (converted at a fixed NBU rate); last month: 6 UAH expenses; Salary income 45 000 UAH this month and last month. No budgets set.",
+      "with-budget": "Same data as no-budget, plus monthly budgets: Food 5 000 UAH (1 685 spent), Transport 400 UAH (460 spent, over its limit), Coffee 450 UAH (380 spent, near its limit)."
+    },
+    "hideSelectors": [
+      "div:has(> #tanstack_devtools)"
+    ],
+    "installTimeoutSec": 900,
+    "readyTimeoutSec": 180
   }
 }
