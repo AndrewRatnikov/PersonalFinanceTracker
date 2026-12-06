@@ -159,6 +159,11 @@ function collectErrors(
   return found
 }
 
+const ERROR_TESTIDS: Record<ErrorField, string> = {
+  amount: 'income-drawer-error-amount',
+  categoryId: 'income-drawer-error-categoryId',
+}
+
 function FieldError({
   field,
   errors,
@@ -169,7 +174,7 @@ function FieldError({
   const message = errors[field]
   if (!message) return null
   return (
-    <p data-testid={`income-drawer-error-${field}`} className="text-xs text-destructive">
+    <p data-testid={ERROR_TESTIDS[field]} className="text-xs text-destructive">
       {validationMessage(message)}
     </p>
   )
