@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Option C, desktop Recurring</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0a0a0a;background:#fff}
+a{color:#171717}a:hover{color:#404040}
+.lbl{font-size:12px;font-weight:500;color:#737373;text-transform:uppercase;letter-spacing:.06em}
+th{font-size:14px;font-weight:600;text-align:left;padding:12px 16px}
+td{font-size:14px;padding:12px 16px;border-top:1px solid #e5e5e5}
+.badge{display:inline-flex;align-items:center;border-radius:6px;background:#f5f5f5;padding:2px 8px;font-size:12px;font-weight:500}
+.ib{width:32px;height:32px;border:0;background:transparent;border-radius:6px;color:#737373;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.tab{height:36px;border:0;border-bottom:2px solid transparent;background:transparent;padding:0 4px;font:500 14px Inter;color:#737373}
+</style>
+</helmet>
+<div style="width:100%;min-height:940px;background:#fff">
+<header style="height:64px;border-bottom:1px solid #e5e5e5">
+<div style="max-width:1152px;margin:0 auto;padding:0 32px;height:64px;display:flex;align-items:center;justify-content:space-between">
+<div style="font-size:20px;font-weight:700">MinimaSpend</div>
+<nav style="display:flex;gap:4px;font-size:14px">
+<a href="#" style="padding:8px 12px;text-decoration:none">Home</a>
+<a href="#" style="padding:8px 12px;text-decoration:none">Analytics</a>
+<a href="#" style="padding:8px 12px;text-decoration:none">Transactions</a>
+<a href="#" style="padding:8px 12px;text-decoration:none">Income</a>
+<a href="#" style="padding:8px 12px;border-radius:8px;background:#171717;color:#fafafa;text-decoration:none">Recurring</a>
+<a href="#" style="padding:8px 12px;text-decoration:none">Settings</a>
+</nav>
+<span style="width:36px"></span>
+</div>
+</header>
+<main style="max-width:1152px;margin:0 auto;padding:32px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:24px">
+<div style="display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:30px;font-weight:700;letter-spacing:-.02em">Recurring</h1>
+<p style="margin:0;color:#737373">Subscriptions, rent, salary: added for you when they're due.</p>
+</div>
+<button type="button" style="height:36px;border:0;border-radius:8px;background:#171717;color:#fafafa;padding:0 14px;font:500 14px Inter;display:flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add recurring</button>
+</div>
+
+<section aria-label="Summary" style="border:1px solid #e5e5e5;border-radius:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">
+<div style="padding:20px 24px;display:flex;flex-direction:column;gap:6px">
+<span class="lbl">Next payment · new</span>
+<span style="font-size:22px;font-weight:700">10 Dec · ₴419.00</span>
+<span style="font-size:14px;color:#737373">Netflix · in 4 days</span>
+</div>
+<div style="padding:20px 24px;display:flex;flex-direction:column;gap:6px;border-left:1px solid #e5e5e5">
+<span class="lbl">Expenses per month</span>
+<span style="font-size:22px;font-weight:700">≈ ₴20,892</span>
+<span style="font-size:14px;color:#737373">6 active</span>
+</div>
+<div style="padding:20px 24px;display:flex;flex-direction:column;gap:6px;border-left:1px solid #e5e5e5">
+<span class="lbl">Income per month</span>
+<span style="font-size:22px;font-weight:700;color:#047857">₴85,000.00</span>
+<span style="font-size:14px;color:#737373">1 active</span>
+</div>
+</section>
+
+<div style="display:flex;flex-direction:column;gap:0">
+<div role="tablist" aria-label="Status (new)" style="display:flex;gap:20px;border-bottom:1px solid #e5e5e5">
+<button type="button" role="tab" aria-selected="true" class="tab" style="color:#0a0a0a;border-bottom-color:#171717">Active · 6</button>
+<button type="button" role="tab" aria-selected="false" class="tab">Paused · 1</button>
+<button type="button" role="tab" aria-selected="false" class="tab">Ended · 0</button>
+</div>
+<div style="border:1px solid #e5e5e5;border-top:0;border-radius:0 0 14px 14px;overflow:hidden">
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:#fafafa"><th style="padding-left:24px">Next</th><th>Name</th><th>Kind</th><th>Repeats</th><th style="text-align:right">Amount</th><th style="text-align:right;padding-right:24px;width:128px">Actions</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:24px;font-weight:600">10 Dec <span style="margin-left:6px;border-radius:999px;background:#4f46e5;color:#fff;padding:2px 8px;font-size:11px">Next</span></td><td style="font-weight:500">📺 Netflix</td><td><span class="badge">Expense</span></td><td style="color:#737373">Monthly · Auto</td><td style="text-align:right;font-weight:700">₴419.00</td><td style="text-align:right;padding-right:24px;white-space:nowrap"><button type="button" class="ib" aria-label="Edit recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib del" aria-label="Delete recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></td></tr>
+<tr><td style="padding-left:24px;color:#737373">15 Dec</td><td style="font-weight:500">🏋 Gym</td><td><span class="badge">Expense</span></td><td style="color:#737373">Monthly · Auto</td><td style="text-align:right;font-weight:700">₴1,200.00</td><td style="text-align:right;padding-right:24px;white-space:nowrap"><button type="button" class="ib" aria-label="Edit recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib del" aria-label="Delete recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></td></tr>
+<tr><td style="padding-left:24px;color:#737373">20 Dec</td><td style="font-weight:500">📺 Spotify</td><td><span class="badge">Expense</span></td><td style="color:#737373">Monthly · Auto</td><td style="text-align:right;font-weight:700">$10.99</td><td style="text-align:right;padding-right:24px;white-space:nowrap"><button type="button" class="ib" aria-label="Edit recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib del" aria-label="Delete recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></td></tr>
+<tr><td style="padding-left:24px;color:#737373">25 Dec</td><td style="font-weight:500">💼 Salary</td><td><span class="badge" style="background:#ecfdf5;color:#047857">Income</span></td><td style="color:#737373">Monthly · Ask</td><td style="text-align:right;font-weight:700;color:#047857">₴85,000.00</td><td style="text-align:right;padding-right:24px;white-space:nowrap"><button type="button" class="ib" aria-label="Edit recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib del" aria-label="Delete recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></td></tr>
+<tr><td style="padding-left:24px;color:#737373">5 Jan 2027</td><td style="font-weight:500">🏠 Rent</td><td><span class="badge">Expense</span></td><td style="color:#737373">Monthly · Auto</td><td style="text-align:right;font-weight:700">₴18,000.00</td><td style="text-align:right;padding-right:24px;white-space:nowrap"><button type="button" class="ib" aria-label="Edit recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib del" aria-label="Delete recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></td></tr>
+<tr><td style="padding-left:24px;color:#737373">3 Mar 2027</td><td style="font-weight:500">🚗 Car insurance</td><td><span class="badge">Expense</span></td><td style="color:#737373">Yearly · Ask</td><td style="text-align:right;font-weight:700">₴9,800.00</td><td style="text-align:right;padding-right:24px;white-space:nowrap"><button type="button" class="ib" aria-label="Edit recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib del" aria-label="Delete recurring item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

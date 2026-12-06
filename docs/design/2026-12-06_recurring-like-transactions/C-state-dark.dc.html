@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Option C, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#fafafa;background:#0a0a0a}
+a{color:#fafafa}a:hover{color:#a3a3a3}
+.lbl{font-size:11px;font-weight:500;color:#a3a3a3;text-transform:uppercase;letter-spacing:.06em}
+.sub{font-size:12px;color:#a3a3a3}
+.ib{width:44px;height:40px;border:0;background:transparent;border-radius:6px;color:#a3a3a3;display:inline-flex;align-items:center;justify-content:center}
+.tab{flex:1;height:44px;border:0;border-bottom:2px solid transparent;background:transparent;font:500 14px Inter;color:#a3a3a3}
+.bd{border-color:rgba(255,255,255,.1)}
+
+</style>
+</helmet>
+<div style="width:375px;min-height:1240px;box-sizing:border-box;background:#0a0a0a;color:#fafafa;position:relative">
+<header style="height:64px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:space-between;padding:0 16px">
+<div style="font-size:20px;font-weight:700">MinimaSpend</div>
+<button type="button" aria-label="Open menu" style="width:40px;height:40px;border:1px solid rgba(255,255,255,.1);border-radius:8px;background:#0a0a0a;color:#fafafa"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+</header>
+
+<main style="padding:24px 16px 96px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:30px;font-weight:700;letter-spacing:-.02em">Recurring</h1>
+<p style="margin:0;color:#a3a3a3;font-size:15px">Subscriptions, rent, salary: added for you when they're due.</p>
+</div>
+<section aria-label="Summary" style="border:1px solid rgba(255,255,255,.1);border-radius:14px;display:flex;flex-direction:column">
+<div style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+<span style="display:flex;flex-direction:column;gap:2px"><span class="lbl">Next payment</span><span style="font-size:18px;font-weight:700">10 Dec · ₴419.00</span></span>
+<span class="sub" style="text-align:right">Netflix<br>in 4 days</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.1)">
+<span style="padding:12px 16px;display:flex;flex-direction:column;gap:2px"><span class="lbl">Expenses / mo</span><span style="font-weight:700">≈ ₴20,892</span></span>
+<span style="padding:12px 16px;display:flex;flex-direction:column;gap:2px;border-left:1px solid rgba(255,255,255,.1)"><span class="lbl">Income / mo</span><span style="font-weight:700;color:#34d399">₴85,000</span></span>
+</div>
+</section><div><div role="tablist" aria-label="Status" style="display:flex;border-bottom:1px solid rgba(255,255,255,.1)"><button type="button" role="tab" aria-selected="true" class="tab" style="color:#fafafa;border-bottom-color:#fafafa">Active · 6</button><button type="button" role="tab" aria-selected="false" class="tab" style="">Paused · 1</button><button type="button" role="tab" aria-selected="false" class="tab" style="">Ended · 0</button></div><div style="border:1px solid rgba(255,255,255,.1);border-top:0;border-radius:0 0 14px 14px;overflow:hidden"><div style="padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">📺 Netflix <span style="margin-left:4px;border-radius:999px;background:#818cf8;color:#0a0a0a;color:#fff;padding:1px 7px;font-size:11px">Next</span></span><span style="font-weight:700;text-align:right">₴419.00</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">10 Dec · monthly · Auto</span><span style="display:flex"><button type="button" class="ib" aria-label="Edit recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Delete recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div><div style="border-top:1px solid rgba(255,255,255,.1);padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">🏋 Gym</span><span style="font-weight:700;text-align:right">₴1,200.00</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">15 Dec · monthly · Auto</span><span style="display:flex"><button type="button" class="ib" aria-label="Edit recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Delete recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div><div style="border-top:1px solid rgba(255,255,255,.1);padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">📺 Spotify</span><span style="font-weight:700;text-align:right">$10.99</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">20 Dec · monthly · Auto</span><span style="display:flex"><button type="button" class="ib" aria-label="Edit recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Delete recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div><div style="border-top:1px solid rgba(255,255,255,.1);padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">💼 Salary · income</span><span style="color:#34d399;font-weight:700;text-align:right">₴85,000.00</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">25 Dec · monthly · Ask</span><span style="display:flex"><button type="button" class="ib" aria-label="Edit recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Delete recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div><div style="border-top:1px solid rgba(255,255,255,.1);padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">🏠 Rent</span><span style="font-weight:700;text-align:right">₴18,000.00</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">5 Jan · monthly · Auto</span><span style="display:flex"><button type="button" class="ib" aria-label="Edit recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Pause" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Delete recurring item" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div></div></div>
+</main>
+<button type="button" aria-label="Add recurring" style="position:absolute;right:16px;bottom:24px;width:56px;height:56px;border:0;border-radius:999px;background:#fafafa;color:#0a0a0a;box-shadow:0 4px 12px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":375,"height":1240}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

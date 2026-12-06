@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Варіант C, українською</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0a0a0a;background:#fff}
+a{color:#0a0a0a}a:hover{color:#737373}
+.lbl{font-size:11px;font-weight:500;color:#737373;text-transform:uppercase;letter-spacing:.06em}
+.sub{font-size:12px;color:#737373}
+.ib{width:44px;height:40px;border:0;background:transparent;border-radius:6px;color:#737373;display:inline-flex;align-items:center;justify-content:center}
+.tab{flex:1;height:44px;border:0;border-bottom:2px solid transparent;background:transparent;font:500 14px Inter;color:#737373}
+.bd{border-color:#e5e5e5}
+
+</style>
+</helmet>
+<div style="width:375px;min-height:1300px;box-sizing:border-box;background:#fff;color:#0a0a0a;position:relative">
+<header style="height:64px;border-bottom:1px solid #e5e5e5;display:flex;align-items:center;justify-content:space-between;padding:0 16px">
+<div style="font-size:20px;font-weight:700">MinimaSpend</div>
+<button type="button" aria-label="Відкрити меню" style="width:40px;height:40px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;color:#0a0a0a"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+</header>
+
+<main style="padding:24px 16px 96px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:30px;font-weight:700;letter-spacing:-.02em">Регулярні платежі</h1>
+<p style="margin:0;color:#737373;font-size:15px">Підписки, оренда, зарплата: додаються автоматично, коли настає строк.</p>
+</div>
+<section aria-label="Підсумок" style="border:1px solid #e5e5e5;border-radius:14px;display:flex;flex-direction:column">
+<div style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+<span style="display:flex;flex-direction:column;gap:2px"><span class="lbl">Наступний платіж</span><span style="font-size:18px;font-weight:700">10 груд. · 419,00 грн</span></span>
+<span class="sub" style="text-align:right">Netflix<br>через 4 дні</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid #e5e5e5">
+<span style="padding:12px 16px;display:flex;flex-direction:column;gap:2px"><span class="lbl">Витрати / міс</span><span style="font-weight:700">≈ 20 892 грн</span></span>
+<span style="padding:12px 16px;display:flex;flex-direction:column;gap:2px;border-left:1px solid #e5e5e5"><span class="lbl">Доходи / міс</span><span style="font-weight:700;color:#047857">85 000 грн</span></span>
+</div>
+</section><div><div role="tablist" aria-label="Статус" style="display:flex;border-bottom:1px solid #e5e5e5"><button type="button" role="tab" aria-selected="true" class="tab" style="color:#0a0a0a;border-bottom-color:#0a0a0a">Активні · 6</button><button type="button" role="tab" aria-selected="false" class="tab" style="">Призупинені · 1</button><button type="button" role="tab" aria-selected="false" class="tab" style="">Завершені · 0</button></div><div style="border:1px solid #e5e5e5;border-top:0;border-radius:0 0 14px 14px;overflow:hidden"><div style="padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">📺 Netflix <span style="margin-left:4px;border-radius:999px;background:#4f46e5;color:#fff;padding:1px 7px;font-size:11px">Наступний</span></span><span style="font-weight:700;text-align:right">419,00 грн</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">10 груд. · щомісяця · Автоматично</span><span style="display:flex"><button type="button" class="ib" aria-label="Редагувати регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Призупинити" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Видалити регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div><div style="border-top:1px solid #e5e5e5;padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">🏋 Спортзал</span><span style="font-weight:700;text-align:right">1 200,00 грн</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">15 груд. · щомісяця · Автоматично</span><span style="display:flex"><button type="button" class="ib" aria-label="Редагувати регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Призупинити" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Видалити регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div><div style="border-top:1px solid #e5e5e5;padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">📺 Spotify</span><span style="font-weight:700;text-align:right">10,99 USD</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">20 груд. · щомісяця · Автоматично</span><span style="display:flex"><button type="button" class="ib" aria-label="Редагувати регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Призупинити" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Видалити регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div><div style="border-top:1px solid #e5e5e5;padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">💼 Зарплата · дохід</span><span style="color:#047857;font-weight:700;text-align:right">85 000,00 грн</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">25 груд. · щомісяця · З підтвердженням</span><span style="display:flex"><button type="button" class="ib" aria-label="Редагувати регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Призупинити" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Видалити регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div><div style="border-top:1px solid #e5e5e5;padding:10px 8px 6px 16px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;justify-content:space-between;gap:12px;padding-right:8px"><span style="font-weight:500">🏠 Оренда</span><span style="font-weight:700;text-align:right">18 000,00 грн</span></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub">5 січ. · щомісяця · Автоматично</span><span style="display:flex"><button type="button" class="ib" aria-label="Редагувати регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button type="button" class="ib" aria-label="Призупинити" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button><button type="button" class="ib" aria-label="Видалити регулярний платіж" style=""><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span></div></div></div></div>
+</main>
+<button type="button" aria-label="Додати регулярний платіж" style="position:absolute;right:16px;bottom:24px;width:56px;height:56px;border:0;border-radius:999px;background:#0a0a0a;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":375,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
