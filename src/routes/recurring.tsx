@@ -1,56 +1,82 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 
-import type { CreateRecurringInput, RecurringItem } from '@/lib/domain'
+import type { RecurringItem } from '@/lib/domain'
+import type { MessageKey } from '@/i18n'
+import type { RecurringSearch } from '@/lib/recurringDraft'
+import type { RecurringStatus } from '@/lib/recurringList'
 import { useT } from '@/i18n'
+import { localeOf } from '@/i18n/core'
 import { errorMessage } from '@/i18n/errors'
 import { DEFAULT_MAIN_CURRENCY } from '@/lib/domain'
-import { formatMoney } from '@/lib/money'
 import { rateProvider } from '@/lib/rates'
+import { validateRecurringSearch } from '@/lib/recurringDraft'
+import {
+  RECURRING_PAGE_SIZE,
+  RECURRING_STATUSES,
+  activeCountByKind,
+  pickNextPayment,
+  recurringDisplayName,
+  sortForTab,
+  splitByStatus,
+} from '@/lib/recurringList'
 import { spaceQueryKey, useActiveSpace, useSpaceDb } from '@/lib/spaces/react'
 import { useSpaceSwitch } from '@/lib/spaces/switcher'
 import { useMoveRecords } from '@/lib/spaces/useMoveRecords'
 import {
   addDaysToDate,
-  formatRecurringAmount,
   monthlyTotals,
   monthlyTotalsInMain,
   nextOccurrence,
-  nextUnhandledOccurrence,
   toLocalDateString,
 } from '@/lib/recurrence'
 import { useCurrencySettings } from '@/lib/useCurrencySettings'
+import { cn } from '@/lib/utils'
 import PageShell from '@/components/PageShell'
 import PageContainer from '@/components/PageContainer'
 import { QueryErrorState } from '@/components/QueryErrorState'
-import RecurringForm from '@/components/recurring/RecurringForm'
-import RecurringRow from '@/components/recurring/RecurringRow'
+import { RecurringDrawer } from '@/components/recurring/RecurringDrawer'
+import { RecurringSummary } from '@/components/recurring/RecurringSummary'
+import { RecurringTable } from '@/components/recurring/RecurringTable'
 import { MoveConfirmDialog } from '@/components/space/MoveConfirmDialog'
+import { TransactionsPagination } from '@/components/transactions/TransactionsPagination'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 
+// Laid out like /transactions and /income. The drawer lives in the URL:
+// `?add=recurring` and `?edit=<id>`, so the back button closes it, links open
+// it, and it opens after unlock. No `space` param and no lookup in the other
+// space. The status tab is local state, never in the URL.
 export const Route = createFileRoute('/recurring')({
+  validateSearch: validateRecurringSearch,
   component: RecurringPage,
 })
 
-// Generation can add expenses and income, so every recurring change refreshes
-// those views too.
-const RECURRING_QUERY_KEYS = [
-  ['recurring'],
-  ['expenses'],
-  ['income'],
-  ['analytics'],
-]
-
-type FormState = { mode: 'create' } | { mode: 'edit'; item: RecurringItem }
+// Literal ids and keys per status.
+const TAB_TESTIDS: Record<RecurringStatus, string> = {
+  active: 'recurring-tab-active',
+  paused: 'recurring-tab-paused',
+  ended: 'recurring-tab-ended',
+}
+const TAB_LABELS: Record<RecurringStatus, MessageKey> = {
+  active: 'recurring.tabs.active',
+  paused: 'recurring.tabs.paused',
+  ended: 'recurring.tabs.ended',
+}
+const TAB_LOADING_LABELS: Record<RecurringStatus, MessageKey> = {
+  active: 'recurring.tabs.activeLoading',
+  paused: 'recurring.tabs.pausedLoading',
+  ended: 'recurring.tabs.endedLoading',
+}
 
 function RecurringPage() {
+  const search: RecurringSearch = Route.useSearch()
+  const navigate = Route.useNavigate()
   const queryClient = useQueryClient()
-  const { t } = useT()
-  const [form, setForm] = useState<FormState | null>(null)
+  const { t, lang } = useT()
   const today = toLocalDateString()
 
   const spaceId = useActiveSpace()
@@ -58,6 +84,17 @@ function RecurringPage() {
   const { family, readOnly } = useSpaceSwitch()
   const mover = useMoveRecords()
   const [moving, setMoving] = useState<RecurringItem | null>(null)
+  const [tab, setTab] = useState<RecurringStatus>('active')
+  const [pageIndex, setPageIndex] = useState(0)
+
+  // The tab and the page reset when the space changes.
+  const [shownSpaceId, setShownSpaceId] = useState(spaceId)
+  if (shownSpaceId !== spaceId) {
+    setShownSpaceId(spaceId)
+    setTab('active')
+    setPageIndex(0)
+    setMoving(null)
+  }
 
   const recurringQuery = useQuery({
     queryKey: spaceQueryKey(spaceId, 'recurring'),
@@ -89,20 +126,54 @@ function RecurringPage() {
   const expenseCategories = categoriesQuery.data
   const incomeCategories = incomeCategoriesQuery.data
 
-  const sortedItems = useMemo(() => {
-    // Soonest next occurrence first; ended items (no next date) last.
-    const withNext = (items ?? []).map((item) => ({
-      item,
-      next: nextUnhandledOccurrence(item),
-    }))
-    withNext.sort((a, b) => {
-      if (a.next === b.next) return 0
-      if (a.next === null) return 1
-      if (b.next === null) return -1
-      return a.next.localeCompare(b.next)
-    })
-    return withNext.map((w) => w.item)
-  }, [items])
+  const failed = failedQueries.length > 0
+  // The table waits for the list and both category lists.
+  const listLoading =
+    recurringQuery.isPending ||
+    categoriesQuery.isPending ||
+    incomeCategoriesQuery.isPending
+
+  const categoryOf = (item: RecurringItem) =>
+    (item.kind === 'income' ? incomeCategories : expenseCategories)?.find(
+      (c) => c.id === item.categoryId,
+    )
+
+  // Active / Paused / Ended, each in its tab order.
+  const locale = localeOf(lang)
+  const unknownLabel = t('recurring.unknownCategory')
+  const statusLists = useMemo(() => {
+    const nameOf = (item: RecurringItem) =>
+      recurringDisplayName(
+        item,
+        (item.kind === 'income' ? incomeCategories : expenseCategories)?.find(
+          (c) => c.id === item.categoryId,
+        ),
+        unknownLabel,
+      )
+    const split = splitByStatus(items ?? [])
+    return {
+      active: sortForTab(split.active, 'active', nameOf, locale),
+      paused: sortForTab(split.paused, 'paused', nameOf, locale),
+      ended: sortForTab(split.ended, 'ended', nameOf, locale),
+    }
+  }, [items, expenseCategories, incomeCategories, unknownLabel, locale])
+
+  const next = pickNextPayment(statusLists.active, today)
+  const activeCounts = activeCountByKind(statusLists.active)
+
+  // Pagination of the selected tab. A page that lost its rows clamps to the
+  // last page that has some, and stays there.
+  const tabRows = statusLists[tab]
+  const totalCount = tabRows.length
+  const totalPages = Math.ceil(totalCount / RECURRING_PAGE_SIZE)
+  const currentPageIndex = Math.min(pageIndex, Math.max(totalPages - 1, 0))
+  if (recurringQuery.isSuccess && currentPageIndex !== pageIndex) {
+    setPageIndex(currentPageIndex)
+  }
+  const pageRows = tabRows.slice(
+    currentPageIndex * RECURRING_PAGE_SIZE,
+    (currentPageIndex + 1) * RECURRING_PAGE_SIZE,
+  )
 
   const totals = useMemo(
     () => monthlyTotals(items ?? [], today),
@@ -144,35 +215,8 @@ function RecurringPage() {
   const ratesUnavailable =
     mainTotals === null && (ratesQuery.isError || !fetchExchangeRates)
 
-  const invalidateAll = () => {
-    for (const queryKey of RECURRING_QUERY_KEYS) {
-      void queryClient.invalidateQueries({ queryKey })
-    }
-  }
-
-  const saveMutation = useMutation({
-    mutationFn: async ({
-      input,
-      createThroughToday,
-      editing,
-    }: {
-      input: CreateRecurringInput
-      createThroughToday: boolean
-      editing: RecurringItem | null
-    }) => {
-      if (editing) await db.updateRecurring(editing.id, input)
-      else await db.addRecurring(input, { createThroughToday })
-    },
-    onSuccess: () => {
-      setForm(null)
-      invalidateAll()
-      toast.success(t('toasts.recurringSaved'))
-    },
-    onError: (error) => {
-      toast.error(errorMessage(error))
-    },
-  })
-
+  // Row mutations; saving and deleting from the drawer live in the drawer.
+  // A pause only refreshes the list: the selected tab doesn't change.
   const pauseMutation = useMutation({
     mutationFn: (item: RecurringItem) =>
       db.setRecurringPaused(item.id, !item.paused),
@@ -195,21 +239,57 @@ function RecurringPage() {
     },
   })
 
-  const handleSubmit = async (
-    input: CreateRecurringInput,
-    options: { createThroughToday: boolean },
-  ) => {
-    await saveMutation.mutateAsync({
-      input,
-      createThroughToday: options.createThroughToday,
-      editing: form?.mode === 'edit' ? form.item : null,
-    })
+  // ── Drawer state from the URL ─────────────────────────────────────────────
+  // Every navigate call passes a plain search object (no updater function).
+  const drawerMode: 'add' | 'edit' | null =
+    search.edit !== undefined
+      ? 'edit'
+      : search.add === 'recurring'
+        ? 'add'
+        : null
+  const editItem =
+    drawerMode === 'edit'
+      ? items?.find((item) => item.id === search.edit)
+      : undefined
+  const drawerOpen = drawerMode === 'add' || editItem !== undefined
+
+  // An unknown ?edit id: judged only once the list has loaded (so the param
+  // survives an unlock), toasted once per id, then dropped. The other space
+  // is never searched.
+  const judgedEditRef = useRef<string | null>(null)
+  const editId = search.edit
+  const editFound = editItem !== undefined
+  const listLoaded = recurringQuery.isSuccess
+  useEffect(() => {
+    if (editId === undefined || !listLoaded || editFound) return
+    if (judgedEditRef.current === editId) return
+    judgedEditRef.current = editId
+    toast.error(t('recurring.notFound'))
+    void navigate({ search: {}, replace: true })
+  }, [editId, editFound, listLoaded, navigate, t])
+
+  const addDisabled = readOnly || failed
+
+  const openAdd = () => {
+    if (addDisabled) return
+    void navigate({ search: { add: 'recurring' } })
   }
 
-  const categoryOf = (item: RecurringItem) =>
-    (item.kind === 'income' ? incomeCategories : expenseCategories)?.find(
-      (c) => c.id === item.categoryId,
-    )
+  const openEdit = (item: RecurringItem) => {
+    if (readOnly) return
+    void navigate({ search: { edit: item.id } })
+  }
+
+  const handleDrawerOpenChange = (open: boolean) => {
+    if (open) return
+    if (search.edit !== undefined) judgedEditRef.current = search.edit
+    void navigate({ search: {}, replace: true })
+  }
+
+  const selectTab = (status: RecurringStatus) => {
+    setTab(status)
+    setPageIndex(0)
+  }
 
   const rowsBusy = pauseMutation.isPending || deleteMutation.isPending
 
@@ -220,131 +300,17 @@ function RecurringPage() {
     if (moved) setMoving(null)
   }
 
-  let content: React.ReactNode = null
-  if (failedQueries.length > 0) {
-    content = (
-      <QueryErrorState
-        onRetry={() => failedQueries.forEach((q) => void q.refetch())}
-      />
-    )
-  } else if (!isPending && items && expenseCategories && incomeCategories) {
-    content = (
-      <div className="flex flex-col gap-6">
-        <Card
-          data-testid="recurring-monthly-total"
-          className="border-border bg-card/50"
-        >
-          <CardContent className="py-4 flex flex-col gap-2">
-            <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
-              {t('recurring.committedPerMonth')}
-            </h3>
-            {totals.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t('recurring.nothingCommitted')}
-              </p>
-            ) : mainTotals !== null ? (
-              <ul className="flex flex-col gap-1">
-                {mainTotals.map(({ kind, total, approximate }) => (
-                  <li
-                    key={kind}
-                    data-testid={`recurring-monthly-main-${kind}`}
-                    className="flex items-baseline justify-between gap-4 text-sm"
-                  >
-                    <span className="text-muted-foreground">
-                      {kind === 'expense' ? t('recurring.expenses') : t('recurring.income')}
-                    </span>
-                    <span
-                      className={`font-semibold ${kind === 'income' ? 'text-emerald-600' : 'text-foreground'}`}
-                    >
-                      {`${approximate ? '≈ ' : ''}${formatMoney(total, mainCurrency)}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <ul className="flex flex-col gap-1">
-                {totals.map(({ kind, currency, total }) => (
-                  <li
-                    key={`${kind}-${currency}`}
-                    data-testid={`recurring-monthly-total-${kind}-${currency}`}
-                    className="flex items-baseline justify-between gap-4 text-sm"
-                  >
-                    <span className="text-muted-foreground">
-                      {kind === 'expense' ? t('recurring.expenses') : t('recurring.income')}
-                    </span>
-                    <span
-                      className={`font-semibold ${kind === 'income' ? 'text-emerald-600' : 'text-foreground'}`}
-                    >
-                      {formatRecurringAmount(total, currency)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {totals.length > 0 && ratesUnavailable && (
-              <p
-                data-testid="recurring-rates-unavailable"
-                className="text-xs text-muted-foreground"
-              >
-                {t('recurring.ratesUnavailable')}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        {form && (
-          <div data-testid="recurring-form-wrap" className="w-full max-w-2xl">
-            <RecurringForm
-              key={form.mode === 'edit' ? form.item.id : 'new'}
-              expenseCategories={expenseCategories}
-              incomeCategories={incomeCategories}
-              today={today}
-              initial={form.mode === 'edit' ? form.item : undefined}
-              defaultCurrency={mainCurrency}
-              isPending={saveMutation.isPending}
-              onSubmit={handleSubmit}
-              onCancel={() => setForm(null)}
-            />
-          </div>
-        )}
-
-        {sortedItems.length === 0 ? (
-          <Card className="border-dashed bg-transparent">
-            <CardContent
-              data-testid="recurring-empty"
-              className="flex items-center justify-center py-10 text-muted-foreground"
-            >
-              {t('recurring.empty')}
-            </CardContent>
-          </Card>
-        ) : (
-          <div data-testid="recurring-list" className="flex flex-col gap-2 lg:grid lg:grid-cols-2">
-            {sortedItems.map((item) => (
-              <RecurringRow
-                key={item.id}
-                item={item}
-                category={categoryOf(item)}
-                isBusy={rowsBusy}
-                onEdit={(i) => setForm({ mode: 'edit', item: i })}
-                onTogglePaused={(i) => pauseMutation.mutate(i)}
-                onDelete={(i) => deleteMutation.mutate(i)}
-                {...(mover.direction !== null
-                  ? {
-                      onMove: (i: RecurringItem) => setMoving(i),
-                      moveLabel:
-                        mover.direction === 'to-family'
-                          ? t('move.toFamily')
-                          : t('move.toPersonal'),
-                      moveDisabled: mover.disabled || mover.isPending,
-                    }
-                  : {})}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    )
-  }
+  const moveProps =
+    mover.direction !== null
+      ? {
+          onMove: (item: RecurringItem) => setMoving(item),
+          moveLabel:
+            mover.direction === 'to-family'
+              ? t('move.toFamily')
+              : t('move.toPersonal'),
+          moveDisabled: mover.disabled || mover.isPending,
+        }
+      : {}
 
   return (
     <PageShell>
@@ -362,17 +328,129 @@ function RecurringPage() {
           <Button
             type="button"
             data-testid="recurring-add-btn"
-            onClick={() => setForm({ mode: 'create' })}
-            disabled={readOnly}
-            className="bg-[#6366f1] hover:bg-[#4f46e5] text-white border-0"
+            onClick={openAdd}
+            disabled={addDisabled}
+            className="hidden sm:inline-flex min-h-11 sm:min-h-9"
           >
-            <Plus size={16} />
-            {t('common.add')}
+            <Plus />
+            {t('recurring.addTitle')}
           </Button>
         </div>
 
-        {content}
+        {failed ? (
+          <QueryErrorState
+            onRetry={() => failedQueries.forEach((q) => void q.refetch())}
+          />
+        ) : (
+          <div className="flex flex-col gap-6">
+            <RecurringSummary
+              isLoading={isPending}
+              today={today}
+              next={next}
+              nextCategory={next === null ? undefined : categoryOf(next.item)}
+              mainCurrency={mainCurrency}
+              mainTotals={mainTotals}
+              totals={totals}
+              ratesUnavailable={ratesUnavailable && totals.length > 0}
+              activeCounts={activeCounts}
+            />
+
+            <div className="flex flex-col">
+              <div
+                role="tablist"
+                data-testid="recurring-tabs"
+                aria-label={t('recurring.tabs.label')}
+                className="flex rounded-t-xl border border-b-0 border-border bg-card"
+              >
+                {RECURRING_STATUSES.map((status) => {
+                  const isSelected = tab === status
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      data-testid={TAB_TESTIDS[status]}
+                      onClick={() => selectTab(status)}
+                      className={cn(
+                        'min-h-11 flex-1 border-b-2 px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-none sm:px-5',
+                        isSelected
+                          ? 'border-primary text-foreground'
+                          : 'border-transparent text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {recurringQuery.isSuccess
+                        ? t(TAB_LABELS[status], {
+                            count: statusLists[status].length,
+                          })
+                        : t(TAB_LOADING_LABELS[status])}
+                    </button>
+                  )
+                })}
+              </div>
+              <Card
+                data-testid="recurring-table-card"
+                className="gap-0 overflow-hidden rounded-t-none border py-0 shadow-sm"
+              >
+                <RecurringTable
+                  rows={pageRows}
+                  tab={tab}
+                  today={today}
+                  isLoading={listLoading}
+                  hasAnyItems={(items?.length ?? 0) > 0}
+                  nextPaymentId={next?.item.id ?? null}
+                  categoryOf={categoryOf}
+                  isBusy={rowsBusy}
+                  readOnly={readOnly}
+                  onAdd={openAdd}
+                  onEdit={openEdit}
+                  onTogglePaused={(item) => pauseMutation.mutate(item)}
+                  onDelete={(item) => deleteMutation.mutate(item)}
+                  {...moveProps}
+                />
+                {!listLoading && (
+                  <TransactionsPagination
+                    pageIndex={currentPageIndex}
+                    pageSize={RECURRING_PAGE_SIZE}
+                    totalCount={totalCount}
+                    totalPages={totalPages}
+                    onPageChange={setPageIndex}
+                  />
+                )}
+              </Card>
+            </div>
+          </div>
+        )}
       </PageContainer>
+
+      <Button
+        type="button"
+        size="icon"
+        data-testid="recurring-add-fab"
+        aria-label={t('recurring.addTitle')}
+        onClick={openAdd}
+        disabled={addDisabled}
+        className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 h-14 w-14 rounded-full shadow-lg sm:hidden"
+      >
+        <Plus className="size-6" />
+      </Button>
+
+      {drawerMode !== null &&
+        expenseCategories !== undefined &&
+        incomeCategories !== undefined &&
+        !failed && (
+          <RecurringDrawer
+            key={drawerMode === 'edit' ? `edit-${search.edit ?? ''}` : 'add'}
+            mode={drawerMode}
+            item={editItem}
+            open={drawerOpen}
+            onOpenChange={handleDrawerOpenChange}
+            expenseCategories={expenseCategories}
+            incomeCategories={incomeCategories}
+            mainCurrency={mainCurrency}
+            today={today}
+          />
+        )}
 
       {mover.direction !== null && family !== null && (
         <MoveConfirmDialog
