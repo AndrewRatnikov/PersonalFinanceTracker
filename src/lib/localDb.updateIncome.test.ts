@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getAccountSession } from '@/lib/accountSession'
+import { decryptValue } from '@/lib/crypto'
 import {
   SpaceReadOnlyError,
   addIncome,
@@ -17,6 +18,7 @@ import {
   createLocalSpace,
   deleteIncome,
   getAllIncome,
+  getLocalRev,
   spaceDb,
   unlockLocalDb,
   updateIncome,
@@ -69,6 +71,12 @@ function snapshot(): Map<string, unknown> {
 function changedKeys(before: Map<string, unknown>): Array<string> {
   const all = new Set([...before.keys(), ...mockStore.keys()])
   return Array.from(all).filter((k) => before.get(k) !== mockStore.get(k))
+}
+
+async function readRaw(key: string): Promise<Array<Record<string, unknown>>> {
+  const raw = mockStore.get(key)
+  if (!(raw instanceof Uint8Array)) return []
+  return (await decryptValue(dek, raw)) as Array<Record<string, unknown>>
 }
 
 async function reason(promise: Promise<unknown>): Promise<unknown> {
@@ -185,6 +193,21 @@ describe('localDb.updateIncome: patching fields', () => {
     const updated = await updateIncome(created.id, { amount: 2 })
 
     expect('rev' in updated).toBe(false)
+  })
+
+  it('gives the edited record exactly one new rev and advances meta:sync', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({ categoryId: salary.id, amount: 100, currency: 'UAH' })
+    const before = await getLocalRev()
+    const snap = snapshot()
+
+    await updateIncome(created.id, { amount: 222 })
+
+    expect(await getLocalRev()).toBe(before + 1)
+    const stored = (await readRaw('income')).find((e) => e.id === created.id)
+    expect(stored?.amount).toBe(222)
+    expect(stored?.rev).toBe(before + 1)
+    expect(changedKeys(snap).sort()).toEqual(['income', 'meta:sync'])
   })
 
   it('keeps recurringId and occurrenceDate of a generated entry', async () => {

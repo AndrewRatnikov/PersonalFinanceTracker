@@ -1,8 +1,8 @@
 // CONTRACT_GAP: IncomeTable's required props (isLoading, isError, isDeleting,
 //   mainCurrency, onDelete, onEdit) are the existing ones plus the contract's
 //   onEdit; only the optional props come from the earlier contract.
-// CONTRACT_GAP: the category filter (Radix Select) cannot be driven in jsdom;
-//   its reset on a space change is tested in income.test.tsx with a fake filter.
+// The category filter (Radix Select) cannot be driven in jsdom, so it is
+// replaced by a native select (fake-category-filter, a test_only id).
 //
 // Income page, IncomeDrawer and IncomeTable in a Family: Received by (add
 // drawer), chips, member filter in the header, bulk move, read-only, and no
@@ -14,7 +14,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ChangeEvent, ComponentProps, ReactNode } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
 
 import type { Category, IncomeEntry } from '@/lib/domain'
@@ -28,6 +28,7 @@ import { IncomeTable } from '@/components/income/IncomeTable'
 import { Route } from '@/routes/income'
 
 const h = vi.hoisted(() => ({
+  personalCategories: [] as Array<unknown>,
   personal: [] as Array<unknown>,
   family: [] as Array<unknown>,
 }))
@@ -53,13 +54,37 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 vi.mock('@/lib/localDb', () => ({
   getAllIncome: vi.fn(() => Promise.resolve([...h.personal])),
-  getAllIncomeCategories: vi.fn(() => Promise.resolve([{ id: 'ic1', name: 'Salary', icon: '💼' }])),
+  getAllIncomeCategories: vi.fn(() => Promise.resolve([...h.personalCategories])),
   addIncome: vi.fn(),
   addRepeatingIncome: vi.fn(),
   updateIncome: vi.fn(),
   deleteIncome: vi.fn(),
   moveRecords: vi.fn(),
   spaceDb: vi.fn(() => fam),
+}))
+vi.mock('@/components/transactions/CategoryFilter', () => ({
+  CategoryFilter: ({
+    categories,
+    value,
+    onChange,
+  }: {
+    categories: Array<Category>
+    value: string | null
+    onChange: (value: string) => void
+  }) => (
+    <select
+      data-testid="fake-category-filter"
+      value={value ?? 'all'}
+      onChange={(e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}
+    >
+      <option value="all">All</option>
+      {categories.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  ),
 }))
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
@@ -125,6 +150,7 @@ beforeEach(() => {
   setLang('en', { persist: false })
   search = {}
   listeners.clear()
+  h.personalCategories = [{ id: 'ic1', name: 'Salary', icon: '💼' }]
   h.personal = [inc('pi1', 10), inc('pi2', 20)]
   h.family = [inc('fi1', 100, 'u-me'), inc('fi2', 200, 'u-olena'), inc('fi3', 300, 'u-left')]
   fam.getAllIncome.mockImplementation(() => Promise.resolve([...h.family]))
@@ -255,6 +281,23 @@ describe('bulk move of income', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(vi.mocked(toast.error).mock.calls[0][0]).toContain('refused')
+  })
+
+  it('the selection is cleared when the category filter changes', async () => {
+    h.personalCategories = [
+      { id: 'ic1', name: 'Salary', icon: '💼' },
+      { id: 'ic2', name: 'Gifts', icon: '🎁' },
+    ]
+    h.personal = [inc('pi1', 10), { ...inc('pi2', 20), categoryId: 'ic2' }]
+    renderPage({ spaceId: 'personal', family: FAMILY })
+    await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('income-select-all'))
+    expect(screen.getByTestId('income-bulk-bar')).toBeTruthy()
+
+    fireEvent.change(await screen.findByTestId('fake-category-filter'), { target: { value: 'ic2' } })
+
+    await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(1))
+    expect(screen.queryByTestId('income-bulk-bar')).toBeNull()
   })
 
   it('the selection is cleared when the active space changes', async () => {
