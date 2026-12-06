@@ -1,14 +1,16 @@
-// CONTRACT_GAP: the recurring form is submitted by clicking
-//   recurring-form-submit after filling recurring-form-amount; the category and
-//   start date keep their defaults.
 // CONTRACT_GAP: generated entries inheriting paidBy are tested at the localDb
 //   level (localDb.recurringPaidBy.test.ts); this file covers the UI side.
 //
-// Recurring page in a Family: Paid by in the form (add and edit), per-item
+// Recurring page in a Family: Paid by in the drawer (add and edit), per-item
 // move with the confirm, read-only controls, and no change without a Family.
+// The drawer is opened through the URL: no router is mounted, so
+// Route.useSearch / Route.useNavigate are spied, and the search lives in a
+// small external store the spied useSearch subscribes to (as
+// recurring.drawer.test.tsx does).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -16,6 +18,7 @@ import type * as ReactRouter from '@tanstack/react-router'
 import type * as AppSettings from '@/lib/appSettings'
 
 import type { Category, RecurringItem } from '@/lib/domain'
+import type { RecurringSearch } from '@/lib/recurringDraft'
 import type { ActiveSpaceState } from '@/lib/spaces/switcher'
 import { plural, setLang, translate } from '@/i18n/core'
 import { getCurrencySettings } from '@/lib/appSettings'
@@ -79,6 +82,26 @@ const DIR = buildMemberDirectory(
 )
 const switchTo = vi.fn()
 
+let search: RecurringSearch = {}
+const listeners = new Set<() => void>()
+
+function useFakeSearch() {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => search,
+  )
+}
+
+const navigate = vi.fn((options: { search: RecurringSearch; replace?: boolean }) => {
+  search = options.search
+  act(() => {
+    listeners.forEach((listener) => listener())
+  })
+})
+
 function item(id: string, description: string, extra: Partial<RecurringItem> = {}): RecurringItem {
   return {
     id,
@@ -129,6 +152,10 @@ function rowFor(name: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   setLang('en', { persist: false })
+  search = {}
+  listeners.clear()
+  vi.spyOn(Route, 'useSearch').mockImplementation(useFakeSearch)
+  vi.spyOn(Route, 'useNavigate').mockReturnValue(navigate as never)
   h.personal = [item('r1', 'Gym')]
   h.family = [
     item('f1', 'Rent', { paidBy: 'u-olena', createdBy: 'u-me' }),
@@ -150,19 +177,19 @@ afterEach(() => {
   setLang('en', { persist: false })
 })
 
-describe('Paid by in the recurring form', () => {
+describe('Paid by in the recurring drawer', () => {
   it('Family add: the select defaults to me and the chosen payer is saved', async () => {
     renderPage(familyValue())
     await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(2))
 
     fireEvent.click(screen.getByTestId('recurring-add-btn'))
-    const form = await screen.findByTestId('recurring-form')
-    const select = within(form).getByTestId<HTMLSelectElement>('paid-by-select')
+    const drawer = await screen.findByTestId('recurring-drawer')
+    const select = within(drawer).getByTestId<HTMLSelectElement>('paid-by-select')
     expect(select.value).toBe('u-me')
-    expect(within(form).getByLabelText(translate('en', 'members.paidBy'))).toBe(select)
-    fireEvent.change(within(form).getByTestId('recurring-form-amount'), { target: { value: '250' } })
+    expect(within(drawer).getByLabelText(translate('en', 'members.paidBy'))).toBe(select)
+    fireEvent.change(within(drawer).getByTestId('recurring-drawer-amount'), { target: { value: '250' } })
     fireEvent.change(select, { target: { value: 'u-olena' } })
-    fireEvent.click(within(form).getByTestId('recurring-form-submit'))
+    fireEvent.click(within(drawer).getByTestId('recurring-drawer-save'))
 
     await waitFor(() => expect(fam.addRecurring).toHaveBeenCalledTimes(1))
     expect(fam.addRecurring.mock.calls[0][0]).toMatchObject({ paidBy: 'u-olena', amount: 250 })
@@ -174,15 +201,25 @@ describe('Paid by in the recurring form', () => {
     await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(2))
 
     fireEvent.click(within(rowFor('Rent')).getByTestId('recurring-edit-btn'))
-    const form = await screen.findByTestId('recurring-form')
-    const select = within(form).getByTestId<HTMLSelectElement>('paid-by-select')
+    const drawer = await screen.findByTestId('recurring-drawer')
+    const select = within(drawer).getByTestId<HTMLSelectElement>('paid-by-select')
     expect(select.value).toBe('u-olena')
     fireEvent.change(select, { target: { value: 'u-me' } })
-    fireEvent.click(within(form).getByTestId('recurring-form-submit'))
+    fireEvent.click(within(drawer).getByTestId('recurring-drawer-save'))
 
     await waitFor(() => expect(fam.updateRecurring).toHaveBeenCalledTimes(1))
     expect(fam.updateRecurring.mock.calls[0][0]).toBe('f1')
     expect(fam.updateRecurring.mock.calls[0][1]).toMatchObject({ paidBy: 'u-me' })
+  })
+
+  it('a different item shows its own payer', async () => {
+    renderPage(familyValue())
+    await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(2))
+
+    fireEvent.click(within(rowFor('Internet')).getByTestId('recurring-edit-btn'))
+
+    const drawer = await screen.findByTestId('recurring-drawer')
+    expect(within(drawer).getByTestId<HTMLSelectElement>('paid-by-select').value).toBe('u-me')
   })
 
   it('Personal has no select and the saved input has no paidBy key', async () => {
@@ -190,10 +227,10 @@ describe('Paid by in the recurring form', () => {
     await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(1))
 
     fireEvent.click(screen.getByTestId('recurring-add-btn'))
-    const form = await screen.findByTestId('recurring-form')
-    expect(within(form).queryByTestId('paid-by-select')).toBeNull()
-    fireEvent.change(within(form).getByTestId('recurring-form-amount'), { target: { value: '50' } })
-    fireEvent.click(within(form).getByTestId('recurring-form-submit'))
+    const drawer = await screen.findByTestId('recurring-drawer')
+    expect(within(drawer).queryByTestId('paid-by-select')).toBeNull()
+    fireEvent.change(within(drawer).getByTestId('recurring-drawer-amount'), { target: { value: '50' } })
+    fireEvent.click(within(drawer).getByTestId('recurring-drawer-save'))
 
     await waitFor(() => expect(addRecurring).toHaveBeenCalledTimes(1))
     expect('paidBy' in vi.mocked(addRecurring).mock.calls[0][0]).toBe(false)
@@ -263,6 +300,15 @@ describe('per-item move', () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
+  it('the move button carries its label as aria-label and title', async () => {
+    renderPage({ spaceId: 'personal', family: FAMILY })
+    await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(1))
+
+    const button = screen.getByTestId('recurring-move-btn')
+    expect(button.getAttribute('aria-label')).toBe(translate('en', 'move.toFamily'))
+    expect(button.getAttribute('title')).toBe(translate('en', 'move.toFamily'))
+  })
+
   it('without a Family there is no move button', async () => {
     renderPage({ spaceId: 'personal', family: null })
     await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(1))
@@ -272,15 +318,25 @@ describe('per-item move', () => {
 })
 
 describe('read-only Family', () => {
-  it('disables add, edit, pause, delete and move', async () => {
+  it('disables add, the FAB, edit, pause, delete and move', async () => {
     renderPage(familyValue({ readOnly: true }))
 
     await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(2))
     expect(screen.getByTestId('space-readonly-banner')).toBeTruthy()
     expect(screen.getByTestId<HTMLButtonElement>('recurring-add-btn').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('recurring-add-fab').disabled).toBe(true)
     for (const id of ['recurring-edit-btn', 'recurring-pause-btn', 'recurring-delete-btn', 'recurring-move-btn']) {
       for (const el of screen.getAllByTestId<HTMLButtonElement>(id)) expect(el.disabled, id).toBe(true)
     }
+  })
+
+  it('disables the empty-state Add button', async () => {
+    h.family = []
+    renderPage(familyValue({ readOnly: true }))
+
+    const add = await screen.findByTestId<HTMLButtonElement>('recurring-empty-add')
+
+    expect(add.disabled).toBe(true)
   })
 
   it('a healthy Family has them enabled', async () => {
@@ -288,6 +344,7 @@ describe('read-only Family', () => {
 
     await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(2))
     expect(screen.getByTestId<HTMLButtonElement>('recurring-add-btn').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('recurring-add-fab').disabled).toBe(false)
     expect(screen.getAllByTestId<HTMLButtonElement>('recurring-move-btn')[0].disabled).toBe(false)
   })
 
@@ -297,6 +354,17 @@ describe('read-only Family', () => {
     await waitFor(() => expect(screen.getAllByTestId('recurring-row')).toHaveLength(2))
     expect(screen.getByTestId('space-paused-banner')).toBeTruthy()
     expect(screen.getByTestId<HTMLButtonElement>('recurring-add-btn').disabled).toBe(false)
+  })
+
+  it('opened by ?edit=<id>, the drawer is disabled except Cancel', async () => {
+    search = { edit: 'f1' }
+    renderPage(familyValue({ readOnly: true }))
+
+    await screen.findByTestId('recurring-drawer')
+    expect(screen.getByTestId<HTMLButtonElement>('recurring-drawer-save').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('recurring-drawer-delete').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLSelectElement>('paid-by-select').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('recurring-drawer-cancel').disabled).toBe(false)
   })
 })
 

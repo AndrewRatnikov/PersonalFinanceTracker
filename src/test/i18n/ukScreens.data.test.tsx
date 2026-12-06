@@ -21,6 +21,11 @@
 // Income: the page is laid out like Transactions (header with the category
 // filter and the Add income button, one table card, FAB) and its add / edit
 // drawer is opened through Route.useSearch (spied, as for Transactions).
+// Recurring: the page is laid out like Transactions too (header with the Add
+// button, summary card, status tabs, one table card, FAB) and its add / edit
+// drawer is opened through Route.useSearch (spied, empty by default). The
+// fixture items are all active and overdue (their next dates are in the past),
+// so the summary has no next payment and the Due badge shows on the Ask item.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -418,6 +423,9 @@ beforeEach(() => {
   // The Income page calls both hooks; an empty search = no drawer.
   vi.spyOn(IncomeRoute, 'useSearch').mockReturnValue({})
   vi.spyOn(IncomeRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
+  // The Recurring page calls both hooks too; an empty search = no drawer.
+  vi.spyOn(RecurringRoute, 'useSearch').mockReturnValue({})
+  vi.spyOn(RecurringRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
   vi.spyOn(SettingsRoute, 'useSearch').mockReturnValue({})
   vi.spyOn(SettingsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
 })
@@ -675,25 +683,55 @@ describe('Income page in Ukrainian', () => {
 })
 
 describe('Recurring page in Ukrainian', () => {
-  it('has no English UI words in the summary and the list', async () => {
+  it('has no English UI words in the header, the summary, the tabs and the table', async () => {
     renderRoute(RecurringRoute)
 
     await screen.findAllByTestId('recurring-row')
-    await screen.findByTestId('recurring-monthly-main-expense')
+    await waitFor(() => {
+      expect(screen.getByTestId('recurring-summary-income-total').textContent).toContain('≈')
+    })
     expect(screen.getByTestId('recurring-add-btn').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-add-fab').getAttribute('aria-label')).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-summary').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-summary-next-sub').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-summary-expense-total').textContent).toContain('грн')
+    expect(screen.getByTestId('recurring-summary-expense-count').textContent).toMatch(CYRILLIC)
+    for (const id of ['recurring-tab-active', 'recurring-tab-paused', 'recurring-tab-ended']) {
+      expect(screen.getByTestId(id).textContent, id).toMatch(CYRILLIC)
+    }
+    expect(screen.getByTestId('recurring-row-due').textContent).toMatch(CYRILLIC)
     expect(document.body.textContent).toContain('Кожні 2 тижні')
+    expect(screen.queryByTestId('recurring-form')).toBeNull()
+    expect(screen.queryByTestId('recurring-drawer')).toBeNull()
     expectUkrainianOnly()
   })
 
-  it('has no English UI words in the form', async () => {
+  it('has no English UI words with the add drawer open', async () => {
+    vi.spyOn(RecurringRoute, 'useSearch').mockReturnValue({ add: 'recurring' })
+
     renderRoute(RecurringRoute)
+
     await screen.findAllByTestId('recurring-row')
+    const drawer = await screen.findByTestId('recurring-drawer')
+    expect(drawer.getAttribute('data-mode')).toBe('add')
+    expect(screen.getByTestId('recurring-drawer-title').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-drawer-save').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-drawer-cancel').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-drawer-backfill')).toBeTruthy()
+    expectUkrainianOnly()
+  })
 
-    fireEvent.click(screen.getByTestId('recurring-add-btn'))
+  it('has no English UI words with the edit drawer open', async () => {
+    vi.spyOn(RecurringRoute, 'useSearch').mockReturnValue({ edit: 'r1' })
 
-    await screen.findByTestId('recurring-form')
-    expect(screen.getByTestId('recurring-form-submit').textContent).toMatch(CYRILLIC)
-    expect(screen.getByTestId('recurring-form-cancel').textContent).toMatch(CYRILLIC)
+    renderRoute(RecurringRoute)
+
+    const drawer = await screen.findByTestId('recurring-drawer')
+    expect(drawer.getAttribute('data-mode')).toBe('edit')
+    expect(screen.getByTestId('recurring-drawer-title').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-drawer-delete').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-drawer-edit-note').textContent).toMatch(CYRILLIC)
+    expect(screen.queryByTestId('recurring-drawer-backfill')).toBeNull()
     expectUkrainianOnly()
   })
 
@@ -704,6 +742,39 @@ describe('Recurring page in Ukrainian', () => {
 
     await screen.findByTestId('recurring-empty')
     expect(screen.getByTestId('recurring-empty').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-empty-add').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('recurring-summary-next-sub').textContent).toMatch(CYRILLIC)
+    expectUkrainianOnly()
+  })
+
+  it('has no English UI words in the empty Paused tab', async () => {
+    renderRoute(RecurringRoute)
+    await screen.findAllByTestId('recurring-row')
+
+    fireEvent.click(screen.getByTestId('recurring-tab-paused'))
+
+    const empty = await screen.findByTestId('recurring-empty')
+    expect(empty.textContent).toMatch(CYRILLIC)
+    expect(empty.textContent).not.toContain('No paused items')
+    expectUkrainianOnly()
+  })
+
+  it('has no English UI words while loading', async () => {
+    vi.mocked(getAllRecurring).mockReturnValue(new Promise(() => {}))
+
+    renderRoute(RecurringRoute)
+
+    await screen.findByTestId('recurring-loading')
+    expect(screen.getByTestId('recurring-tab-active').textContent).toMatch(CYRILLIC)
+    expectUkrainianOnly()
+  })
+
+  it('has no English UI words in the query error state', async () => {
+    vi.mocked(getAllRecurring).mockRejectedValue(new Error('boom'))
+
+    renderRoute(RecurringRoute)
+
+    await screen.findByTestId('query-error')
     expectUkrainianOnly()
   })
 })
