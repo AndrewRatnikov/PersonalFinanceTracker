@@ -1,18 +1,19 @@
 // No CONTRACT_GAPs: IncomeTable props and the income-row / income-row-category
 // testids are fully specified in the Interface Contract; the required
 // mainCurrency prop and the EntryAmount cell (data-testid="entry-amount") come
-// from the EntryAmount contract.
+// from the EntryAmount contract. The new required onEdit prop and the
+// income-edit-button testid come from the IncomeTable (modified) contract.
 //
 // i18n: the UI language is pinned in beforeEach; amounts and dates are built
 // with the @/i18n/format helpers and an explicit language. The Ukrainian wording
 // of headers and fallbacks is the Coder's, so those cases assert "Ukrainian, not
 // the English text".
 
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { EntryConversion, IncomeEntry } from '@/lib/domain'
-import { setLang } from '@/i18n/core'
+import { setLang, translate } from '@/i18n/core'
 import { formatAmount, formatFullDate } from '@/i18n/format'
 import { I18nProvider } from '@/i18n/react'
 import { IncomeTable } from '@/components/income/IncomeTable'
@@ -51,6 +52,7 @@ function renderTable(income: Array<IncomeEntry>) {
       isDeleting={false}
       mainCurrency="UAH"
       onDelete={vi.fn()}
+      onEdit={vi.fn()}
     />,
   )
 }
@@ -223,6 +225,7 @@ describe('IncomeTable rows', () => {
         isDeleting={false}
         mainCurrency="UAH"
         onDelete={vi.fn()}
+        onEdit={vi.fn()}
       />,
     )
     expect(screen.queryAllByTestId('income-row')).toHaveLength(0)
@@ -235,6 +238,7 @@ describe('IncomeTable rows', () => {
         isDeleting={false}
         mainCurrency="UAH"
         onDelete={vi.fn()}
+        onEdit={vi.fn()}
       />,
     )
     expect(screen.queryAllByTestId('income-row')).toHaveLength(0)
@@ -247,10 +251,96 @@ describe('IncomeTable rows', () => {
         isDeleting={false}
         mainCurrency="UAH"
         onDelete={vi.fn()}
+        onEdit={vi.fn()}
       />,
     )
     expect(screen.queryAllByTestId('income-row')).toHaveLength(0)
     expect(screen.getByText('No income recorded yet')).toBeTruthy()
+  })
+})
+
+describe('IncomeTable edit action', () => {
+  it('renders one edit button per row', () => {
+    renderTable([entry({ id: 'a' }), entry({ id: 'b' }), entry({ id: 'c' })])
+
+    expect(screen.getAllByTestId('income-edit-button')).toHaveLength(3)
+  })
+
+  it('renders no edit button without rows', () => {
+    renderTable([])
+
+    expect(screen.queryAllByTestId('income-edit-button')).toHaveLength(0)
+  })
+
+  it('calls onEdit with the entry of the clicked row only', () => {
+    const onEdit = vi.fn()
+    render(
+      <IncomeTable
+        income={[entry({ id: 'a', amount: 10 }), entry({ id: 'b', amount: 20 })]}
+        isLoading={false}
+        isError={false}
+        isDeleting={false}
+        mainCurrency="UAH"
+        onDelete={vi.fn()}
+        onEdit={onEdit}
+      />,
+    )
+
+    fireEvent.click(screen.getAllByTestId('income-edit-button')[1])
+
+    expect(onEdit).toHaveBeenCalledTimes(1)
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'b', amount: 20 }))
+    fireEvent.click(screen.getAllByTestId('income-edit-button')[0])
+    expect(onEdit).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'a' }))
+  })
+
+  it('labels the button with the edit title', () => {
+    renderTable([entry()])
+
+    const button = screen.getByTestId('income-edit-button')
+    expect(button.getAttribute('aria-label')).toBe(translate('en', 'income.editTitle'))
+    expect(button.getAttribute('title')).toBe(translate('en', 'income.editTitle'))
+  })
+
+  it('is enabled by default and does not delete', () => {
+    const onDelete = vi.fn()
+    render(
+      <IncomeTable
+        income={[entry()]}
+        isLoading={false}
+        isError={false}
+        isDeleting={false}
+        mainCurrency="UAH"
+        onDelete={onDelete}
+        onEdit={vi.fn()}
+      />,
+    )
+
+    const button = screen.getByTestId<HTMLButtonElement>('income-edit-button')
+    expect(button.disabled).toBe(false)
+    fireEvent.click(button)
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('is disabled when the space is read-only and does not call onEdit', () => {
+    const onEdit = vi.fn()
+    render(
+      <IncomeTable
+        income={[entry()]}
+        isLoading={false}
+        isError={false}
+        isDeleting={false}
+        mainCurrency="UAH"
+        onDelete={vi.fn()}
+        onEdit={onEdit}
+        readOnly
+      />,
+    )
+
+    const button = screen.getByTestId<HTMLButtonElement>('income-edit-button')
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    expect(onEdit).not.toHaveBeenCalled()
   })
 })
 
@@ -265,6 +355,7 @@ describe('IncomeTable in Ukrainian', () => {
           isDeleting={false}
           mainCurrency="UAH"
           onDelete={vi.fn()}
+          onEdit={vi.fn()}
         />
       </I18nProvider>,
     )
@@ -305,5 +396,13 @@ describe('IncomeTable in Ukrainian', () => {
 
     expect(screen.queryByText('No income recorded yet')).toBeNull()
     expect(screen.queryAllByTestId('income-row')).toHaveLength(0)
+  })
+
+  it('translates the edit button label', () => {
+    renderUk([entry()])
+
+    const label = screen.getByTestId('income-edit-button').getAttribute('aria-label')
+    expect(label).toMatch(/[Ѐ-ӿ]/)
+    expect(label).not.toBe(translate('en', 'income.editTitle'))
   })
 })

@@ -46,6 +46,9 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-12-05](2026-12-05-home-has-no-add-sheet-no-back-to-close.md) | Home has no add sheet, so back-to-close no longer applies there | Accepted |
 | [2026-12-05](2026-12-05-phone-keyboard-focus-inside-the-user-gesture.md) | Focus that must raise the phone keyboard runs inside the user's own event handler | Accepted |
 | [2026-12-05](2026-12-05-keyboard-scroll-from-visualviewport-and-pure-delta.md) | The focused field and Save are kept above the keyboard with visualViewport and a computed window scroll | Accepted |
+| [2026-12-06](2026-12-06-income-drawer-separate-from-expense-drawer.md) | Income adds and edits through its own IncomeDrawer, not a generalised ExpenseDrawer | Accepted |
+| [2026-12-06](2026-12-06-income-drawer-driven-by-url-params.md) | The Income drawer is driven by `?add=income`, `?edit=<id>` and `space` URL params | Accepted |
+| [2026-12-06](2026-12-06-update-income-edits-four-fields-only.md) | Editing income changes only amount, currency, category and description | Accepted |
 
 ## Where else decisions live
 

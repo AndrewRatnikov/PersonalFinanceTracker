@@ -96,3 +96,16 @@ controls as plain `<button aria-pressed>` groups (as the Analytics page does).
 - Do: re-enable the fields before blurring, for example by driving the lock
   from local state that `onSuccess` clears inside `flushSync`, then call
   `blur()`. See `AddEntryForm.tsx`.
+
+## Data-layer tests: seeded categories and `meta:settings`
+
+- Symptom: a Family-space test throws `AppError: Category "Salary" already
+  exists` before reaching the code under test, or a `changedKeys(snap)` check
+  for exactly `['income', 'meta:sync']` gets `['income', 'meta:settings', 'meta:sync']`.
+- Cause: `createLocalSpace` already seeds the default income categories
+  (including "Salary"), and every committed mutation goes through
+  `afterCommit` → `markDataChanged`, which rewrites the plaintext
+  `meta:settings` (`lastDataChangeAt`).
+- Do: in a new space, add categories with non-default names (e.g. "Bonus") or
+  read the seeded ones with `getAllIncomeCategories()`; filter `meta:settings`
+  out before asserting the exact set of changed keys.

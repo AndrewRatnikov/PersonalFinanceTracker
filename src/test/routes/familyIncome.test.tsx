@@ -1,30 +1,34 @@
-// CONTRACT_GAP: income has no edit mode (plan section 5 gap), so there is no
-//   authorship line to test; only Received by on add.
 // CONTRACT_GAP: IncomeTable's required props (isLoading, isError, isDeleting,
-//   mainCurrency, onDelete) are the existing ones; only the optional new props
-//   come from the contract.
+//   mainCurrency, onDelete, onEdit) are the existing ones plus the contract's
+//   onEdit; only the optional props come from the earlier contract.
+// The category filter (Radix Select) cannot be driven in jsdom, so it is
+// replaced by a native select (fake-category-filter, a test_only id).
 //
-// Income page, AddIncomeForm and IncomeTable in a Family: Received by, chips,
-// member filter, bulk move, read-only, and no change without a Family.
+// Income page, IncomeDrawer and IncomeTable in a Family: Received by (add
+// drawer), chips, member filter in the header, bulk move, read-only, and no
+// change without a Family. No router is mounted, so Route.useSearch and
+// Route.useNavigate are spied (search kept in a tiny external store).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ChangeEvent, ComponentProps, ReactNode } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
 
 import type { Category, IncomeEntry } from '@/lib/domain'
+import type { IncomeSearch } from '@/lib/incomeDraft'
 import type { ActiveSpaceState } from '@/lib/spaces/switcher'
 import { plural, setLang, translate } from '@/i18n/core'
 import { buildMemberDirectory } from '@/lib/memberStats'
 import { SpaceSwitchProvider } from '@/lib/spaces/switcher'
 import { addIncome, moveRecords } from '@/lib/localDb'
-import { AddIncomeForm } from '@/components/income/AddIncomeForm'
 import { IncomeTable } from '@/components/income/IncomeTable'
 import { Route } from '@/routes/income'
 
 const h = vi.hoisted(() => ({
+  personalCategories: [] as Array<unknown>,
   personal: [] as Array<unknown>,
   family: [] as Array<unknown>,
 }))
@@ -32,6 +36,8 @@ const fam = vi.hoisted(() => ({
   getAllIncome: vi.fn(),
   getAllIncomeCategories: vi.fn(),
   addIncome: vi.fn(),
+  addRepeatingIncome: vi.fn(),
+  updateIncome: vi.fn(),
   deleteIncome: vi.fn(),
 }))
 
@@ -48,11 +54,37 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 vi.mock('@/lib/localDb', () => ({
   getAllIncome: vi.fn(() => Promise.resolve([...h.personal])),
-  getAllIncomeCategories: vi.fn(() => Promise.resolve([{ id: 'ic1', name: 'Salary', icon: '💼' }])),
+  getAllIncomeCategories: vi.fn(() => Promise.resolve([...h.personalCategories])),
   addIncome: vi.fn(),
+  addRepeatingIncome: vi.fn(),
+  updateIncome: vi.fn(),
   deleteIncome: vi.fn(),
   moveRecords: vi.fn(),
   spaceDb: vi.fn(() => fam),
+}))
+vi.mock('@/components/transactions/CategoryFilter', () => ({
+  CategoryFilter: ({
+    categories,
+    value,
+    onChange,
+  }: {
+    categories: Array<Category>
+    value: string | null
+    onChange: (value: string) => void
+  }) => (
+    <select
+      data-testid="fake-category-filter"
+      value={value ?? 'all'}
+      onChange={(e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}
+    >
+      <option value="all">All</option>
+      {categories.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  ),
 }))
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
@@ -70,6 +102,20 @@ const DIR = buildMemberDirectory(
 )
 const CATEGORIES: Array<Category> = [{ id: 'ic1', name: 'Salary', icon: '💼' }]
 const switchTo = vi.fn()
+const navigate = vi.fn()
+
+let search: IncomeSearch = {}
+const listeners = new Set<() => void>()
+
+function useFakeSearch() {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => search,
+  )
+}
 
 function inc(id: string, amount: number, paidBy?: string): IncomeEntry {
   return {
@@ -102,12 +148,18 @@ function renderPage(value: Partial<ActiveSpaceState>) {
 beforeEach(() => {
   vi.clearAllMocks()
   setLang('en', { persist: false })
+  search = {}
+  listeners.clear()
+  h.personalCategories = [{ id: 'ic1', name: 'Salary', icon: '💼' }]
   h.personal = [inc('pi1', 10), inc('pi2', 20)]
   h.family = [inc('fi1', 100, 'u-me'), inc('fi2', 200, 'u-olena'), inc('fi3', 300, 'u-left')]
   fam.getAllIncome.mockImplementation(() => Promise.resolve([...h.family]))
   fam.getAllIncomeCategories.mockResolvedValue(CATEGORIES)
   fam.addIncome.mockResolvedValue(inc('new', 1, 'u-me'))
+  fam.addRepeatingIncome.mockResolvedValue(inc('new', 1, 'u-me'))
   vi.mocked(moveRecords).mockResolvedValue({ moved: 1, createdCategories: 0, skipped: 0 })
+  vi.spyOn(Route, 'useSearch').mockImplementation(useFakeSearch)
+  vi.spyOn(Route, 'useNavigate').mockReturnValue(navigate as never)
 })
 
 afterEach(() => {
@@ -141,6 +193,17 @@ describe('Family income list', () => {
     expect(screen.getByTestId('member-chip').getAttribute('aria-label')).toBe('Maksym')
   })
 
+  it('the member filter sits in the header next to Add, not inside the table card', async () => {
+    renderPage(familyValue())
+    await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
+
+    const filter = screen.getByTestId('member-filter')
+    const add = screen.getByTestId('income-add-btn')
+    expect(add.parentElement?.contains(filter)).toBe(true)
+    expect(filter.closest('.overflow-hidden')).toBeNull()
+    expect(screen.getAllByTestId('income-row')[0].closest('.overflow-hidden')).not.toBeNull()
+  })
+
   it('Personal (with a Family held) shows move controls but no chips or filter', async () => {
     renderPage({ spaceId: 'personal', family: FAMILY })
 
@@ -150,7 +213,7 @@ describe('Family income list', () => {
     expect(screen.getAllByTestId('income-move-button')).toHaveLength(2)
   })
 
-  it('without a Family there is no selection or move UI', async () => {
+  it('without a Family there is no selection, move UI or member filter', async () => {
     renderPage({ spaceId: 'personal', family: null })
 
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
@@ -158,6 +221,16 @@ describe('Family income list', () => {
     expect(screen.queryByTestId('income-select-all')).toBeNull()
     expect(screen.queryByTestId('income-move-button')).toBeNull()
     expect(screen.queryByTestId('income-bulk-bar')).toBeNull()
+    expect(screen.queryByTestId('member-filter')).toBeNull()
+  })
+
+  it('the row edit button navigates to ?edit=<id>', async () => {
+    renderPage(familyValue())
+    await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
+
+    fireEvent.click(screen.getAllByTestId('income-edit-button')[0])
+
+    expect(navigate).toHaveBeenCalledWith({ search: { edit: 'fi1' } })
   })
 })
 
@@ -209,16 +282,58 @@ describe('bulk move of income', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(vi.mocked(toast.error).mock.calls[0][0]).toContain('refused')
   })
+
+  it('the selection is cleared when the category filter changes', async () => {
+    h.personalCategories = [
+      { id: 'ic1', name: 'Salary', icon: '💼' },
+      { id: 'ic2', name: 'Gifts', icon: '🎁' },
+    ]
+    h.personal = [inc('pi1', 10), { ...inc('pi2', 20), categoryId: 'ic2' }]
+    renderPage({ spaceId: 'personal', family: FAMILY })
+    await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('income-select-all'))
+    expect(screen.getByTestId('income-bulk-bar')).toBeTruthy()
+
+    fireEvent.change(await screen.findByTestId('fake-category-filter'), { target: { value: 'ic2' } })
+
+    await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(1))
+    expect(screen.queryByTestId('income-bulk-bar')).toBeNull()
+  })
+
+  it('the selection is cleared when the active space changes', async () => {
+    const Page = Route.options.component
+    if (!Page) throw new Error('no component')
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = (value: Partial<ActiveSpaceState>) => (
+      <QueryClientProvider client={client}>
+        <SpaceSwitchProvider value={{ switchTo, ...value }}>
+          <Page />
+        </SpaceSwitchProvider>
+      </QueryClientProvider>
+    )
+    const view = render(ui({ spaceId: 'personal', family: FAMILY }))
+    await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
+    fireEvent.click(screen.getByTestId('income-select-all'))
+    expect(screen.getByTestId('income-bulk-bar')).toBeTruthy()
+
+    act(() => {
+      view.rerender(ui(familyValue()))
+    })
+
+    await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
+    expect(screen.queryByTestId('income-bulk-bar')).toBeNull()
+  })
 })
 
 describe('read-only Family income', () => {
-  it('disables the form, delete, select and move', async () => {
+  it('disables Add, the FAB, edit, delete, select and move', async () => {
     renderPage(familyValue({ readOnly: true }))
 
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
     expect(screen.getByTestId('space-readonly-banner')).toBeTruthy()
-    expect(screen.getByTestId<HTMLButtonElement>('income-form-submit').disabled).toBe(true)
-    for (const id of ['income-delete-button', 'income-move-button']) {
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-fab').disabled).toBe(true)
+    for (const id of ['income-edit-button', 'income-delete-button', 'income-move-button']) {
       for (const el of screen.getAllByTestId<HTMLButtonElement>(id)) expect(el.disabled, id).toBe(true)
     }
     for (const el of screen.getAllByTestId<HTMLInputElement>('income-select')) expect(el.disabled).toBe(true)
@@ -228,42 +343,39 @@ describe('read-only Family income', () => {
     renderPage(familyValue())
 
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
-    expect(screen.getByTestId<HTMLButtonElement>('income-form-submit').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-fab').disabled).toBe(false)
+    expect(screen.getAllByTestId<HTMLButtonElement>('income-edit-button')[0].disabled).toBe(false)
     expect(screen.getAllByTestId<HTMLButtonElement>('income-delete-button')[0].disabled).toBe(false)
   })
 })
 
-describe('AddIncomeForm: Received by', () => {
-  function renderForm(value: Partial<ActiveSpaceState>) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-    return render(
-      <QueryClientProvider client={client}>
-        <SpaceSwitchProvider value={{ switchTo, ...value }}>
-          <AddIncomeForm categories={CATEGORIES} onSuccess={() => undefined} />
-        </SpaceSwitchProvider>
-      </QueryClientProvider>,
-    )
+describe('IncomeDrawer: Received by', () => {
+  async function openAddDrawer(value: Partial<ActiveSpaceState>) {
+    search = { add: 'income' }
+    renderPage(value)
+    await screen.findByTestId('income-drawer')
   }
 
   it('shows a Received by select defaulting to me and saves the chosen member', async () => {
-    renderForm(familyValue())
+    await openAddDrawer(familyValue())
     const select = screen.getByTestId<HTMLSelectElement>('paid-by-select')
     expect(select.value).toBe('u-me')
     expect(screen.getByLabelText(translate('en', 'members.receivedBy'))).toBe(select)
-    fireEvent.change(screen.getByTestId('income-form-amount'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('income-drawer-amount'), { target: { value: '500' } })
     fireEvent.change(select, { target: { value: 'u-olena' } })
 
-    fireEvent.submit(screen.getByTestId('add-income-form'))
+    fireEvent.click(screen.getByTestId('income-drawer-save'))
 
     await waitFor(() => expect(fam.addIncome).toHaveBeenCalledTimes(1))
     expect(fam.addIncome.mock.calls[0][0]).toMatchObject({ paidBy: 'u-olena', amount: 500 })
   })
 
   it('stores me when Received by is left alone', async () => {
-    renderForm(familyValue())
-    fireEvent.change(screen.getByTestId('income-form-amount'), { target: { value: '70' } })
+    await openAddDrawer(familyValue())
+    fireEvent.change(screen.getByTestId('income-drawer-amount'), { target: { value: '70' } })
 
-    fireEvent.submit(screen.getByTestId('add-income-form'))
+    fireEvent.click(screen.getByTestId('income-drawer-save'))
 
     await waitFor(() => expect(fam.addIncome).toHaveBeenCalledTimes(1))
     expect(fam.addIncome.mock.calls[0][0].paidBy).toBe('u-me')
@@ -271,14 +383,24 @@ describe('AddIncomeForm: Received by', () => {
 
   it('Personal has no select and sends no paidBy key', async () => {
     vi.mocked(addIncome).mockResolvedValue(inc('x', 1))
-    renderForm({ spaceId: 'personal', family: FAMILY })
+    await openAddDrawer({ spaceId: 'personal', family: FAMILY })
     expect(screen.queryByTestId('paid-by-select')).toBeNull()
-    fireEvent.change(screen.getByTestId('income-form-amount'), { target: { value: '70' } })
+    fireEvent.change(screen.getByTestId('income-drawer-amount'), { target: { value: '70' } })
 
-    fireEvent.submit(screen.getByTestId('add-income-form'))
+    fireEvent.click(screen.getByTestId('income-drawer-save'))
 
     await waitFor(() => expect(addIncome).toHaveBeenCalledTimes(1))
     expect('paidBy' in vi.mocked(addIncome).mock.calls[0][0]).toBe(false)
+  })
+
+  it('the edit drawer of a Family entry has no Received by', async () => {
+    search = { edit: 'fi2' }
+    renderPage(familyValue())
+
+    const drawer = await screen.findByTestId('income-drawer')
+    expect(drawer.getAttribute('data-mode')).toBe('edit')
+    expect(screen.queryByTestId('paid-by-select')).toBeNull()
+    expect(screen.queryByTestId('income-drawer-repeat')).toBeNull()
   })
 })
 
@@ -295,6 +417,7 @@ describe('IncomeTable optional props', () => {
         isDeleting={false}
         mainCurrency="UAH"
         onDelete={() => undefined}
+        onEdit={() => undefined}
         members={DIR}
         selection={{ selected: new Set(['fi1']), onToggle, onToggleAll }}
         onMove={onMove}
@@ -327,6 +450,7 @@ describe('IncomeTable optional props', () => {
         isDeleting={false}
         mainCurrency="UAH"
         onDelete={() => undefined}
+        onEdit={() => undefined}
         members={DIR}
       />,
     )
@@ -344,6 +468,7 @@ describe('IncomeTable optional props', () => {
         isDeleting={false}
         mainCurrency="UAH"
         onDelete={onDelete}
+        onEdit={() => undefined}
       />,
     )
 
@@ -351,5 +476,14 @@ describe('IncomeTable optional props', () => {
     expect(screen.queryByTestId('income-select')).toBeNull()
     expect(screen.queryByTestId('income-move-button')).toBeNull()
     expect(screen.getByTestId('income-delete-button')).toBeTruthy()
+  })
+
+  it('edit reports the entry of its row', () => {
+    const onEdit = vi.fn()
+    renderTable({ onEdit })
+
+    fireEvent.click(screen.getAllByTestId('income-edit-button')[1])
+
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'fi2', amount: 200 }))
   })
 })

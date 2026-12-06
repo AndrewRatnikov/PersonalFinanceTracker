@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Loader2, Repeat, Search, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, Edit2, Loader2, Repeat, Search, Trash2 } from 'lucide-react'
 
 import type { Currency, IncomeEntry } from '@/lib/domain'
 import type { MemberDirectory } from '@/lib/memberStats'
@@ -38,6 +38,8 @@ interface IncomeTableProps {
   /** Amounts in other currencies show their main-currency value or "rate pending". */
   mainCurrency: Currency
   onDelete: (id: string) => void
+  /** Opens the edit drawer for a row. */
+  onEdit: (entry: IncomeEntry) => void
   /** Family only: a member chip per row with a payer. */
   members?: MemberDirectory
   /** Row selection for a bulk move (only while a Family is held). */
@@ -61,6 +63,7 @@ export function IncomeTable({
   isDeleting,
   mainCurrency,
   onDelete,
+  onEdit,
   members,
   selection,
   onMove,
@@ -198,7 +201,19 @@ export function IncomeTable({
                 <EntryAmount entry={entry} mainCurrency={mainCurrency} />
               </TableCell>
               <TableCell className="pr-6 text-right">
-                <div className="flex items-center justify-end opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center justify-end gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    data-testid="income-edit-button"
+                    onClick={() => onEdit(entry)}
+                    disabled={readOnly}
+                    aria-label={t('income.editTitle')}
+                    title={t('income.editTitle')}
+                    className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </Button>
                   {onMove && (
                     <Button
                       variant="ghost"

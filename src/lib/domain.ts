@@ -242,6 +242,15 @@ export interface UpdateExpenseInput {
   paidBy?: string
 }
 
+/** An edit never changes the date or who received the income. */
+export interface UpdateIncomeInput {
+  amount?: number
+  currency?: Currency
+  categoryId?: string
+  /** '' clears the description (stored as null). */
+  description?: string
+}
+
 // ── Recurring items (storage key `recurring`) ────────────────────────────────
 
 export type RecurringKind = 'expense' | 'income'

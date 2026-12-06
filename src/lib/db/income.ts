@@ -1,5 +1,6 @@
 // Layer 4 of src/lib/db: income entries.
 
+import { isLive } from '../syncRecords'
 import {
   SYNC_META_KEY,
   readStore,
@@ -12,7 +13,12 @@ import { writeKeysMany } from './storage'
 import { afterCommit } from './events'
 import { conversionOnSave, readMainCurrency } from './settings'
 import { liveCategories } from './categories'
-import type { Category, CreateIncomeInput, IncomeEntry } from '../domain'
+import type {
+  Category,
+  CreateIncomeInput,
+  IncomeEntry,
+  UpdateIncomeInput,
+} from '../domain'
 import type { SpaceCtx } from './context'
 
 // ── Income ────────────────────────────────────────────────────────────────────
@@ -66,6 +72,80 @@ export async function addIncomeIn(
       counter,
     )
     return created
+  })
+  await afterCommit(ctx, ['income'])
+  return withIncomeCategory(ctx, entry)
+}
+
+export async function updateIncomeIn(
+  ctx: SpaceCtx,
+  id: string,
+  patch: UpdateIncomeInput,
+): Promise<IncomeEntry> {
+  const main = await readMainCurrency(ctx)
+  const entry = await withSpaceLock(ctx, ['income', SYNC_META_KEY], async () => {
+    const income = (await readStore(ctx, 'income')) ?? []
+    const index = income.findIndex((e) => e.id === id && isLive(e))
+    if (index === -1) {
+      throw new Error(`updateIncome: income not found: ${id}`)
+    }
+    const existing = income[index]
+
+    if (patch.categoryId !== undefined) {
+      const categories = await liveCategories(ctx, 'incomeCategories')
+      if (!categories.some((c) => c.id === patch.categoryId)) {
+        throw new Error(`updateIncome: unknown categoryId "${patch.categoryId}"`)
+      }
+    }
+
+    const description =
+      patch.description !== undefined
+        ? patch.description === ''
+          ? null
+          : patch.description
+        : existing.description
+
+    // Built from scratch: the legacy `source` is never written by updates,
+    // and the date never changes.
+    const updated: IncomeEntry = {
+      id: existing.id,
+      categoryId: patch.categoryId ?? existing.categoryId,
+      amount: patch.amount ?? existing.amount,
+      currency: patch.currency ?? existing.currency,
+      description,
+      createdAt: existing.createdAt,
+      updatedAt: nowIso(),
+    }
+    // A generated record keeps its idempotency key (recurringId + occurrenceDate).
+    if (existing.recurringId !== undefined) {
+      updated.recurringId = existing.recurringId
+    }
+    if (existing.occurrenceDate !== undefined) {
+      updated.occurrenceDate = existing.occurrenceDate
+    }
+    // The conversion stays while amount and currency are unchanged; otherwise
+    // it is the identity (in the main currency) or dropped (pending). A manual
+    // rate stays unless the currency changed.
+    const sameMoney =
+      updated.amount === existing.amount && updated.currency === existing.currency
+    const conversion = sameMoney ? existing.conversion : conversionOnSave(updated, main)
+    if (conversion !== undefined) updated.conversion = conversion
+    if (existing.manualRate !== undefined && updated.currency === existing.currency) {
+      updated.manualRate = existing.manualRate
+    }
+
+    const counter = await openRevCounter(ctx)
+    // Family: createdBy and paidBy (received by) stay; updatedBy is this
+    // writer (left out when unknown).
+    if (counter.member !== undefined) {
+      if (existing.createdBy !== undefined) updated.createdBy = existing.createdBy
+      if (existing.paidBy !== undefined) updated.paidBy = existing.paidBy
+      if (counter.member) updated.updatedBy = counter.member
+    }
+    const next = [...income]
+    next[index] = { ...updated, rev: counter.next() }
+    await writeKeysMany(ctx, { income: next }, counter)
+    return updated
   })
   await afterCommit(ctx, ['income'])
   return withIncomeCategory(ctx, entry)

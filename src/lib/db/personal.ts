@@ -23,7 +23,7 @@ import {
   updateCategoryIn,
   updateIncomeCategoryIn,
 } from './categories'
-import { addIncomeIn, deleteIncomeIn, getAllIncomeIn } from './income'
+import { addIncomeIn, deleteIncomeIn, getAllIncomeIn, updateIncomeIn } from './income'
 import { deleteBudgetIn, getAllBudgetsIn, upsertBudgetIn } from './budgets'
 import {
   applyEntryConversionsIn,
@@ -66,6 +66,7 @@ import type {
   SyncedSettingsRecord,
   UpdateCategoryInput,
   UpdateExpenseInput,
+  UpdateIncomeInput,
   UpdateRecurringInput,
   UpsertBudgetInput,
 } from '../domain'
@@ -157,6 +158,9 @@ export function getAllIncome(): Promise<Array<IncomeEntry>> {
 }
 export function addIncome(input: CreateIncomeInput): Promise<IncomeEntry> {
   return addIncomeIn(P_CTX, input)
+}
+export function updateIncome(id: string, patch: UpdateIncomeInput): Promise<IncomeEntry> {
+  return updateIncomeIn(P_CTX, id, patch)
 }
 export function deleteIncome(id: string): Promise<void> {
   return deleteIncomeIn(P_CTX, id)

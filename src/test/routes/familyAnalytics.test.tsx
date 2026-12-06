@@ -510,12 +510,15 @@ describe('Family analytics layout', () => {
   const cellIds = () =>
     Array.from(screen.getByTestId('analytics-grid').children).map((c) => c.getAttribute('data-testid'))
 
-  it('the Members card is the last grid cell, in the left column of the fourth row', async () => {
+  it('without budgets the Members card is the last grid cell, beside Largest expenses in the third row', async () => {
     renderPage(familyValue())
 
     const members = await screen.findByTestId('analytics-members')
     expect(members.parentElement).toBe(screen.getByTestId('analytics-grid'))
-    expect(classesOf(members)).toEqual(expect.arrayContaining(['lg:col-start-1', 'lg:row-start-4']))
+    expect(classesOf(members)).toEqual(expect.arrayContaining(['lg:col-start-2', 'lg:row-start-3']))
+    expect(classesOf(screen.getByTestId('analytics-largest'))).toEqual(
+      expect.arrayContaining(['lg:col-start-1', 'lg:row-start-3']),
+    )
     expect(members.contains(screen.getByTestId('analytics-members-expense'))).toBe(true)
     expect(members.contains(screen.getByTestId('analytics-members-income'))).toBe(true)
     const ids = cellIds()
