@@ -59,7 +59,7 @@ const HEADER_FAMILY_CLASS = 'border-b-2 border-b-primary/60'
 const NAV_LINK_CLASS =
   'flex items-center gap-3 p-3 rounded-md hover:bg-accent transition-colors text-foreground'
 const NAV_LINK_ACTIVE_CLASS =
-  'flex items-center gap-3 p-3 rounded-md bg-primary text-primary-foreground font-medium'
+  'flex items-center gap-3 p-3 rounded-md bg-primary text-primary-foreground font-medium hover:text-foreground'
 
 const MARKETING_LINKS: ReadonlyArray<{ hash: string; label: MessageKey }> = [
   { hash: 'features', label: 'nav.features' },
