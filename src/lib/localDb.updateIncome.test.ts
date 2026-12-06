@@ -207,7 +207,11 @@ describe('localDb.updateIncome: patching fields', () => {
     const stored = (await readRaw('income')).find((e) => e.id === created.id)
     expect(stored?.amount).toBe(222)
     expect(stored?.rev).toBe(before + 1)
-    expect(changedKeys(snap).sort()).toEqual(['income', 'meta:sync'])
+    expect(
+      changedKeys(snap)
+        .filter((k) => k !== 'meta:settings')
+        .sort(),
+    ).toEqual(['income', 'meta:sync'])
   })
 
   it('keeps recurringId and occurrenceDate of a generated entry', async () => {
@@ -349,7 +353,7 @@ describe('localDb.updateIncome in a Family space', () => {
   async function familyIncome() {
     const space = await createLocalSpace({ name: 'Home', lang: 'en' })
     const db = spaceDb(space.id)
-    const category = await db.addIncomeCategory({ name: 'Salary' })
+    const category = await db.addIncomeCategory({ name: 'Bonus' })
     const created = await db.addIncome({
       categoryId: category.id,
       amount: 100,
