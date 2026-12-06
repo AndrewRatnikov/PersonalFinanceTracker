@@ -145,6 +145,7 @@ export function AddEntryForm({
     suggestedCurrency ??
     currencyForCategory(selectedCategory, mainCurrency)
 
+  const [submitting, setSubmitting] = useState(false)
   const mutation = useMutation({
     mutationFn: ({ kind: k, data }: SaveInput) =>
       k === 'expense' ? db.addExpense(data) : db.addIncome(data),
@@ -157,15 +158,19 @@ export function AddEntryForm({
         toast.success(t('toasts.incomeSaved'))
       }
       void queryClient.invalidateQueries({ queryKey: ['analytics'] })
-      setErrors({})
       // Kind, category, a tapped currency and the date stay for the next
       // entry; a currency that only came from a suggestion goes with the
-      // cleared description.
-      setAmount('')
-      setDescription('')
-      setSuggestedCurrency(null)
+      // cleared description. Rendered at once so the fields are enabled
+      // again before the blur below (a disabled field can't be blurred).
+      flushSync(() => {
+        setSubmitting(false)
+        setErrors({})
+        setAmount('')
+        setDescription('')
+        setSuggestedCurrency(null)
+        if (isPhone) setDescriptionOpen(false)
+      })
       if (isPhone) {
-        setDescriptionOpen(false)
         // Close the on-screen keyboard: blur the focused field of this form.
         const active = document.activeElement
         if (active instanceof HTMLElement && formRef.current?.contains(active)) {
@@ -175,6 +180,7 @@ export function AddEntryForm({
       onSaved?.()
     },
     onError: (error: unknown, { kind: k }) => {
+      setSubmitting(false)
       if (k === 'expense') toast.error(t('toasts.expenseSaveFailed'))
       else
         toast.error(t('toasts.incomeSaveFailed', { error: errorMessage(error) }))
@@ -183,6 +189,7 @@ export function AddEntryForm({
 
   const dateInvalid = isPhone && (date === '' || date > today)
   const canSave =
+    !submitting &&
     !mutation.isPending &&
     Number(amount) > 0 &&
     categoryId !== '' &&
@@ -218,6 +225,7 @@ export function AddEntryForm({
     // every desktop entry) is stamped by the store at save time.
     const createdAt = isPhone ? createdAtForDate(date, today) : undefined
     if (createdAt !== undefined) data.createdAt = createdAt
+    setSubmitting(true)
     mutation.mutate({ kind, data })
   }
 
@@ -277,7 +285,9 @@ export function AddEntryForm({
   const categoryLabelId = `${ids}-category-label`
   const descriptionId = `${ids}-description`
   const dateId = `${ids}-date`
-  const busy = mutation.isPending
+  // Our own flag, not mutation.isPending: it clears in the same render as
+  // the reset after a save, so the fields are enabled before the blur.
+  const busy = submitting
   const locked = busy || readOnly
 
   const handleFocus = (e: React.FocusEvent<HTMLFormElement>) => {
