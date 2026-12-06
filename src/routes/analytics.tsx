@@ -69,11 +69,16 @@ const CELL = {
   where: 'lg:col-start-1 lg:row-start-1',
   pace: 'lg:col-start-2 lg:row-start-1',
   monthly: 'lg:col-span-2 lg:row-start-2',
-  budget: 'lg:col-start-1 lg:row-start-3',
-  largestRight: 'lg:col-start-2 lg:row-start-3',
-  largestLeft: 'lg:col-start-1 lg:row-start-3',
-  members: 'lg:col-start-1 lg:row-start-4',
 } as const
+
+// The optional cards below the monthly chart (budget, largest, members) fill
+// the two columns in phone order, two per row, so no card sits alone in a
+// column while the slot beside it is empty.
+const TAIL_SLOTS = [
+  'lg:col-start-1 lg:row-start-3',
+  'lg:col-start-2 lg:row-start-3',
+  'lg:col-start-1 lg:row-start-4',
+] as const
 
 interface OpenDetail {
   kind: EntryKind
@@ -259,6 +264,8 @@ function AnalyticsPage() {
   } else {
     const showBudget = figures.budget.rows.length > 0
     const showLargest = figures.largest.length > 0
+    const largestSlot = showBudget ? 1 : 0
+    const membersSlot = largestSlot + (showLargest ? 1 : 0)
     body = (
       <>
         <SummaryCard
@@ -307,14 +314,14 @@ function AnalyticsPage() {
               data={figures.budget}
               today={today}
               mainCurrency={mainCurrency}
-              className={CELL.budget}
+              className={TAIL_SLOTS[0]}
             />
           )}
           {showLargest && (
             <LargestExpenses
               rows={figures.largest}
               mainCurrency={mainCurrency}
-              className={showBudget ? CELL.largestRight : CELL.largestLeft}
+              className={TAIL_SLOTS[largestSlot]}
             />
           )}
           {showMembers && members !== null && (
@@ -323,7 +330,7 @@ function AnalyticsPage() {
               income={members.income}
               directory={directory}
               mainCurrency={mainCurrency}
-              className={CELL.members}
+              className={TAIL_SLOTS[membersSlot]}
             />
           )}
         </div>
