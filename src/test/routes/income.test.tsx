@@ -265,12 +265,14 @@ describe('income page layout matches Transactions', () => {
   it('the category filter lists the income categories', async () => {
     renderPage()
 
-    const filter = await screen.findByTestId<HTMLSelectElement>('fake-category-filter')
-    expect(Array.from(filter.options).map((o) => o.textContent)).toEqual([
-      'All',
-      'Salary',
-      'Other',
-    ])
+    await waitFor(() => {
+      const filter = screen.getByTestId<HTMLSelectElement>('fake-category-filter')
+      expect(Array.from(filter.options).map((o) => o.textContent)).toEqual([
+        'All',
+        'Salary',
+        'Other',
+      ])
+    })
   })
 
   it('has no member filter without a Family', async () => {
