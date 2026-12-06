@@ -56,7 +56,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date(2026, 9, 20, 12, 0, 0))
   setSyncChannel(null)
   clearKeyring()
-  vi.mocked(getAccountSession).mockResolvedValue({ userId: 'u-me', email: null })
+  vi.mocked(getAccountSession).mockResolvedValue({ userId: 'u-me', email: null, name: null, avatarUrl: null })
   unlockLocalDb(await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']))
   famId = (await createLocalSpace({ name: 'Our home', lang: 'en' })).id
 })

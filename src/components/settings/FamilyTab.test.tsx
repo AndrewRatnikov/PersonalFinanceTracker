@@ -162,7 +162,7 @@ function renderTab(props: { onOpenSyncTab?: () => void } = {}) {
 }
 
 function use(options: { family?: FamilySyncState; personal?: SyncState['status']; signedIn?: boolean; plan?: SyncStatus | 'loading' } = {}) {
-  vi.mocked(useAccountSession).mockReturnValue(options.signedIn === false ? null : { userId: ME, email: `${ME}@example.com` })
+  vi.mocked(useAccountSession).mockReturnValue(options.signedIn === false ? null : { userId: ME, email: `${ME}@example.com`, name: null, avatarUrl: null })
   vi.mocked(useSyncState).mockReturnValue(personal(options.personal ?? 'synced'))
   vi.mocked(useFamilySyncState).mockReturnValue(options.family ?? OFF_FAMILY_STATE)
   const plan = options.plan ?? planStatus(true)

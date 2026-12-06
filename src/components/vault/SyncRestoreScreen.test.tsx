@@ -135,7 +135,7 @@ function submitRecovery(key: string, password: string, confirm: string) {
 beforeEach(() => {
   vi.resetAllMocks()
   setLang('en', { persist: false })
-  vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-1', email: 'ann@example.com' })
+  vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-1', email: 'ann@example.com', name: null, avatarUrl: null })
   vi.mocked(useSyncState).mockReturnValue(syncState())
   actions.fetchCloudVault.mockResolvedValue(CLOUD)
   actions.restoreFromCloud.mockResolvedValue({ ran: true })

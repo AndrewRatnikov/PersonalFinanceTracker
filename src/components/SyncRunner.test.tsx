@@ -67,7 +67,7 @@ beforeEach(() => {
   flags.sync = true
   setLang('en', { persist: false })
   vi.mocked(useAccountsVisible).mockReturnValue(true)
-  vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-1', email: 'ann@example.com' })
+  vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-1', email: 'ann@example.com', name: null, avatarUrl: null })
   vi.mocked(getSyncRuntime).mockReturnValue({ engine, actions: {}, setUserId } as never)
   engine.onEvent.mockReturnValue(vi.fn())
 })
@@ -109,7 +109,7 @@ describe('starting and stopping the engine', () => {
   })
 
   it('tells the runtime which user is signed in', () => {
-    vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-2', email: 'bob@example.com' })
+    vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-2', email: 'bob@example.com', name: null, avatarUrl: null })
     renderRunner(true)
     expect(setUserId).toHaveBeenCalledWith('user-2')
     expect(setUserId).not.toHaveBeenCalledWith('user-1')

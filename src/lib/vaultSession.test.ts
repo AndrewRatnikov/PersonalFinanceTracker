@@ -1,6 +1,7 @@
 // No CONTRACT_GAPs: vaultSession exports and test notes are fully specified in
 // the Interface Contract (module: vaultSession). /recurring is now a data route
-// (DATA_ROUTES has five routes).
+// (DATA_ROUTES has five routes). /profile is no longer a page, so it is not in
+// the non-data path lists.
 
 import { QueryClient } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
@@ -81,7 +82,6 @@ describe('isDataRoute', () => {
     '/',
     '/login',
     '/auth/callback',
-    '/profile',
     '/settingsfoo',
     '/incomes',
     '/recurringfoo',
@@ -213,7 +213,7 @@ describe('computeGate', () => {
   })
 
   it('keeps non-data routes rendering under the gate while locked', () => {
-    for (const pathname of ['/', '/login', '/auth/callback', '/profile']) {
+    for (const pathname of ['/', '/login', '/auth/callback']) {
       expect(computeGate({ ...base, phase: 'locked', pathname })).toEqual({
         showGate: true,
         showChildren: true,

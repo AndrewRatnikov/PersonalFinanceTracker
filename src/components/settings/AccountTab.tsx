@@ -5,6 +5,7 @@ import { Loader2, LogOut, Mail, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 
 import type { MessageKey } from '@/i18n'
+import type { AccountSession } from '@/lib/accountSession'
 import type { SyncStatusView } from '@/lib/cloud/entitlements'
 import {
   ACCOUNT_SESSION_QUERY_KEY,
@@ -120,6 +121,61 @@ function PlanCard({ view }: { view: SyncStatusView }) {
   )
 }
 
+// Avatar, name and email of the signed-in account, all from the local session
+// (no network). A missing avatar or one that fails to load (e.g. offline)
+// shows the fallback icon.
+function AccountIdentity({ session }: { session: AccountSession }) {
+  const { t } = useT()
+  // The URL whose image failed; a new URL tries again.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const avatarUrl = session.avatarUrl
+  const altName = session.name ?? session.email
+
+  return (
+    <div
+      data-testid="account-identity"
+      className="flex min-w-0 items-center gap-3"
+    >
+      {avatarUrl !== null && avatarUrl !== failedSrc ? (
+        <img
+          data-testid="account-avatar"
+          src={avatarUrl}
+          alt={altName ? t('settings.account.avatarAlt', { name: altName }) : ''}
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          onError={() => setFailedSrc(avatarUrl)}
+          className="h-12 w-12 shrink-0 rounded-full object-cover"
+        />
+      ) : (
+        <div
+          data-testid="account-avatar-fallback"
+          aria-hidden="true"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted"
+        >
+          <UserRound className="h-6 w-6 text-muted-foreground" />
+        </div>
+      )}
+      <div className="flex min-w-0 flex-col gap-1">
+        {session.name !== null && (
+          <p
+            data-testid="account-name"
+            className="break-words text-base font-semibold"
+          >
+            {session.name}
+          </p>
+        )}
+        <p
+          data-testid="account-email"
+          className="flex min-w-0 items-center gap-2 break-all text-sm"
+        >
+          <Mail className="h-4 w-4 shrink-0 text-muted-foreground" />
+          {session.email ?? t('settings.account.signedIn')}
+        </p>
+      </div>
+    </div>
+  )
+}
+
 // Settings → Account (spec §2.6, §18). Signing out ends the Supabase session
 // only; data on this device is never touched. There are no sync controls yet.
 export function AccountTab() {
@@ -192,13 +248,7 @@ export function AccountTab() {
           <CardDescription>{t('settings.account.description')}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <p
-            data-testid="account-email"
-            className="flex items-center gap-2 text-sm"
-          >
-            <Mail className="h-4 w-4 text-muted-foreground" />
-            {session.email ?? t('settings.account.signedIn')}
-          </p>
+          <AccountIdentity session={session} />
           <div className="flex flex-wrap gap-3">
             <Button
               type="button"

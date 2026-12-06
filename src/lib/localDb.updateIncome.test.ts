@@ -91,7 +91,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(T0))
   vi.mocked(getAccountSession).mockReset()
-  vi.mocked(getAccountSession).mockResolvedValue({ userId: 'user-1', email: null })
+  vi.mocked(getAccountSession).mockResolvedValue({ userId: 'user-1', email: null, name: null, avatarUrl: null })
   setSyncChannel(null)
   clearKeyring()
   dek = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [

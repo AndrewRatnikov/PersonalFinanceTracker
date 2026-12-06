@@ -10,9 +10,16 @@ import { createBrowserSupabaseClient } from './supabase'
 export interface AccountSession {
   userId: string
   email: string | null
+  name: string | null // user_metadata.full_name, else .name
+  avatarUrl: string | null // user_metadata.avatar_url, else .picture
 }
 
 export const ACCOUNT_SESSION_QUERY_KEY = ['account-session'] as const
+
+// A metadata value counts only when it is a string with visible content.
+function metaString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null
+}
 
 export async function getAccountSession(): Promise<AccountSession | null> {
   if (typeof window === 'undefined') return null
@@ -20,7 +27,14 @@ export async function getAccountSession(): Promise<AccountSession | null> {
     const { data } = await createBrowserSupabaseClient().auth.getSession()
     const user = data.session?.user
     if (!user) return null
-    return { userId: user.id, email: user.email ?? null }
+    // Read from the stored session (no network), so it works offline.
+    const meta = (user.user_metadata as Record<string, unknown> | undefined) ?? {}
+    return {
+      userId: user.id,
+      email: user.email ?? null,
+      name: metaString(meta.full_name) ?? metaString(meta.name),
+      avatarUrl: metaString(meta.avatar_url) ?? metaString(meta.picture),
+    }
   } catch {
     return null
   }

@@ -101,7 +101,6 @@ export const en = {
     income: 'Income',
     recurring: 'Recurring',
     settings: 'Settings',
-    profile: 'Profile',
     navigation: 'Navigation',
     openMenu: 'Open menu',
     lock: 'Lock',
@@ -813,6 +812,7 @@ export const en = {
       optionalTitle: 'Account (optional)',
       optionalBody: "You only need an account to sync across devices (coming soon). Your password and your data stay encrypted, and MinimaSpend can't read them.",
       signInGoogle: 'Sign in with Google',
+      avatarAlt: "{name}'s avatar",
     },
   },
   login: {
@@ -828,10 +828,6 @@ export const en = {
       privacy: 'Privacy Policy',
       suffix: '.',
     },
-  },
-  profile: {
-    signOut: 'Sign Out',
-    avatarAlt: "{name}'s avatar",
   },
   cloud: {
     plan: {

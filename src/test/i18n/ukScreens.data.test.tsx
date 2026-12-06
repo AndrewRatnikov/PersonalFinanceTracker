@@ -981,14 +981,17 @@ describe('navigation in Ukrainian', () => {
     expectUkrainianOnly()
   })
 
-  it('the menu shows the Profile link in Ukrainian when accounts are visible', () => {
+  it('the menu shows the Account link in Ukrainian when accounts are visible', () => {
     vi.mocked(useAccountsVisible).mockReturnValue(true)
     setVaultPhase('unlocked')
     renderUk(<Header />)
 
     fireEvent.click(screen.getByTestId('header-menu-btn'))
 
-    expect(screen.getByTestId('nav-link-profile').textContent).toMatch(CYRILLIC)
+    const account = screen.getByTestId('nav-link-account')
+    expect(account.textContent).toMatch(CYRILLIC)
+    expect(account.textContent).toContain('Обліковий запис')
+    expect(screen.queryByTestId('nav-link-profile')).toBeNull()
     expectUkrainianOnly()
   })
 })

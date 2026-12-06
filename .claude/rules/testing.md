@@ -109,3 +109,14 @@ controls as plain `<button aria-pressed>` groups (as the Analytics page does).
 - Do: in a new space, add categories with non-default names (e.g. "Bonus") or
   read the seeded ones with `getAllIncomeCategories()`; filter `meta:settings`
   out before asserting the exact set of changed keys.
+
+## Router redirects: assert `replace` on the thrown redirect, not on history
+
+A memory-history router test can't tell `replace: true` from a push: the
+history length comes out the same either way. To check `replace`, call the
+route's `beforeLoad` directly, catch the thrown redirect and assert
+`replace: true` on its options. Use the memory-history router only to check
+where the navigation ends (path and search). Building a test router from the
+real routes' `beforeLoad` functions fails `tsc` with TS2719, because the
+route types don't match. Cast the `beforeLoad` functions, as
+`src/test/routes/profile.test.tsx` does.

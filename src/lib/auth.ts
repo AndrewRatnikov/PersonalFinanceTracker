@@ -3,12 +3,6 @@ import { getRequest, setCookie } from '@tanstack/react-start/server'
 import { createServerSupabaseClient } from './supabase'
 import type { User } from '@supabase/supabase-js'
 
-export interface UserProfile {
-  full_name: string
-  email: string
-  avatar_url: string | null
-}
-
 // ---------------------------------------------------------------------------
 // Private helpers (not server functions — no network hop)
 // ---------------------------------------------------------------------------
@@ -34,18 +28,6 @@ async function getAuthenticatedUser(): Promise<User | null> {
 
 export const getServerUser = createServerFn({ method: 'GET' }).handler(
   (): Promise<User | null> => getAuthenticatedUser(),
-)
-
-export const getServerUserProfile = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<UserProfile | null> => {
-    const user = await getAuthenticatedUser()
-    if (!user) return null
-    return {
-      full_name: user.user_metadata.full_name ?? '',
-      email: user.email ?? '',
-      avatar_url: user.user_metadata.avatar_url ?? null,
-    }
-  },
 )
 
 interface ExchangeAuthCodeInput {

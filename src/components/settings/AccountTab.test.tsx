@@ -3,7 +3,8 @@
 // replaced by a fake that renders fake-delete-account-dialog when open.
 // The sign-in link now carries a typed `search`, so the Link mock serialises it
 // into the href; the original "Sign in link goes to /login" case checks the
-// path and the redirect parameter separately.
+// path and the redirect parameter separately. AccountSession now has required
+// name and avatarUrl fields, so every signed-in fixture sets them.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -117,6 +118,8 @@ describe('AccountTab with a session', () => {
     vi.mocked(useAccountSession).mockReturnValue({
       userId: 'user-1',
       email: 'ann@example.com',
+      name: null,
+      avatarUrl: null,
     })
   })
 
@@ -136,6 +139,8 @@ describe('AccountTab with a session', () => {
     vi.mocked(useAccountSession).mockReturnValue({
       userId: 'user-2',
       email: 'bob@example.com',
+      name: null,
+      avatarUrl: null,
     })
     renderTab()
 
@@ -199,11 +204,136 @@ describe('AccountTab with a session', () => {
   })
 })
 
+describe('AccountTab identity row (name and avatar)', () => {
+  const ANN = {
+    userId: 'user-1',
+    email: 'ann@example.com',
+    name: 'Ann Example',
+    avatarUrl: 'https://img.example.com/ann.png',
+  }
+
+  it('shows the name, the email and the avatar image', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+
+    expect(screen.getByTestId('account-name').textContent).toBe('Ann Example')
+    expect(screen.getByTestId('account-email').textContent).toContain(
+      'ann@example.com',
+    )
+    const img = screen.getByTestId<HTMLImageElement>('account-avatar')
+    expect(img.getAttribute('src')).toBe('https://img.example.com/ann.png')
+    expect(screen.queryByTestId('account-avatar-fallback')).toBeNull()
+  })
+
+  it('the avatar has the translated alt, no-referrer and lazy loading', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+
+    const img = screen.getByTestId<HTMLImageElement>('account-avatar')
+    expect(img.getAttribute('alt')).toBe("Ann Example's avatar")
+    expect(img.getAttribute('referrerpolicy')).toBe('no-referrer')
+    expect(img.getAttribute('loading')).toBe('lazy')
+  })
+
+  it('uses the name of the session in the alt and the shown values', () => {
+    vi.mocked(useAccountSession).mockReturnValue({
+      userId: 'user-2',
+      email: 'bob@example.com',
+      name: 'Bob Sample',
+      avatarUrl: 'https://img.example.com/bob.png',
+    })
+    renderTab()
+
+    expect(screen.getByTestId('account-name').textContent).toBe('Bob Sample')
+    expect(screen.getByTestId('account-name').textContent).not.toContain('Ann')
+    const img = screen.getByTestId<HTMLImageElement>('account-avatar')
+    expect(img.getAttribute('alt')).toBe("Bob Sample's avatar")
+    expect(img.getAttribute('src')).toBe('https://img.example.com/bob.png')
+  })
+
+  it('puts the avatar, the name and the email in one row, the name above the email', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+
+    const identity = screen.getByTestId('account-identity')
+    const name = screen.getByTestId('account-name')
+    const email = screen.getByTestId('account-email')
+    expect(identity.contains(name)).toBe(true)
+    expect(identity.contains(email)).toBe(true)
+    expect(identity.contains(screen.getByTestId('account-avatar'))).toBe(true)
+    expect(
+      name.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      email.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(0)
+  })
+
+  it('replaces the image with the fallback icon when it fails to load', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+    const img = screen.getByTestId<HTMLImageElement>('account-avatar')
+    expect(screen.queryByTestId('account-avatar-fallback')).toBeNull()
+
+    fireEvent.error(img)
+
+    expect(screen.queryByTestId('account-avatar')).toBeNull()
+    expect(screen.getByTestId('account-avatar-fallback')).toBeTruthy()
+    expect(screen.getByTestId('account-name').textContent).toBe('Ann Example')
+  })
+
+  it('shows only the email and the fallback icon with no name and no avatar', () => {
+    vi.mocked(useAccountSession).mockReturnValue({
+      userId: 'user-1',
+      email: 'ann@example.com',
+      name: null,
+      avatarUrl: null,
+    })
+    renderTab()
+
+    expect(screen.queryByTestId('account-name')).toBeNull()
+    expect(screen.getByTestId('account-email').textContent).toContain(
+      'ann@example.com',
+    )
+    expect(screen.getByTestId('account-avatar-fallback')).toBeTruthy()
+    expect(screen.queryByTestId('account-avatar')).toBeNull()
+  })
+
+  it('shows the name with the fallback icon when there is no avatar URL', () => {
+    vi.mocked(useAccountSession).mockReturnValue({ ...ANN, avatarUrl: null })
+    renderTab()
+
+    expect(screen.getByTestId('account-name').textContent).toBe('Ann Example')
+    expect(screen.getByTestId('account-avatar-fallback')).toBeTruthy()
+    expect(screen.queryByTestId('account-avatar')).toBeNull()
+  })
+
+  it('uses the email in the alt when there is an avatar but no name', () => {
+    vi.mocked(useAccountSession).mockReturnValue({ ...ANN, name: null })
+    renderTab()
+
+    expect(screen.queryByTestId('account-name')).toBeNull()
+    const img = screen.getByTestId<HTMLImageElement>('account-avatar')
+    expect(img.getAttribute('alt')).toBe("ann@example.com's avatar")
+  })
+
+  it('keeps Sign out, Delete account and the legal links next to the identity row', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+
+    expect(screen.getByTestId('account-sign-out-btn')).toBeTruthy()
+    expect(screen.getByTestId('delete-account-btn')).toBeTruthy()
+    expect(screen.getByTestId('account-legal-links')).toBeTruthy()
+  })
+})
+
 describe('AccountTab Plan card', () => {
   beforeEach(() => {
     vi.mocked(useAccountSession).mockReturnValue({
       userId: 'user-1',
       email: 'ann@example.com',
+      name: null,
+      avatarUrl: null,
     })
   })
 
@@ -400,5 +530,14 @@ describe('AccountTab without a session', () => {
     renderTab()
 
     expect(screen.queryByTestId('account-plan-card')).toBeNull()
+  })
+
+  it('shows no identity row, name or avatar', () => {
+    renderTab()
+
+    expect(screen.queryByTestId('account-identity')).toBeNull()
+    expect(screen.queryByTestId('account-name')).toBeNull()
+    expect(screen.queryByTestId('account-avatar')).toBeNull()
+    expect(screen.queryByTestId('account-avatar-fallback')).toBeNull()
   })
 })

@@ -186,7 +186,7 @@ function setup(
   signedIn = true,
 ) {
   vi.mocked(useAccountSession).mockReturnValue(
-    signedIn ? { userId: 'user-1', email: 'ann@example.com' } : null,
+    signedIn ? { userId: 'user-1', email: 'ann@example.com', name: null, avatarUrl: null } : null,
   )
   vi.mocked(useSyncStatus).mockReturnValue(
     status ? { state: 'ready', status } : { state: 'loading' },
@@ -247,7 +247,7 @@ describe('signed out', () => {
 
 describe('the plan status', () => {
   it('shows a loading marker while the plan is loading', () => {
-    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: 'a@b.co' })
+    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: 'a@b.co', name: null, avatarUrl: null })
     vi.mocked(useSyncStatus).mockReturnValue({ state: 'loading' })
     vi.mocked(useSyncState).mockReturnValue(syncState({ status: 'off' }))
     renderTab()
@@ -257,7 +257,7 @@ describe('the plan status', () => {
   })
 
   it('shows an offline marker', () => {
-    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: 'a@b.co' })
+    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: 'a@b.co', name: null, avatarUrl: null })
     vi.mocked(useSyncStatus).mockReturnValue({ state: 'offline' })
     vi.mocked(useSyncState).mockReturnValue(syncState({ status: 'off' }))
     renderTab()
@@ -267,7 +267,7 @@ describe('the plan status', () => {
   })
 
   it('offline with sync on still shows the status card', () => {
-    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: 'a@b.co' })
+    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: 'a@b.co', name: null, avatarUrl: null })
     vi.mocked(useSyncStatus).mockReturnValue({ state: 'offline' })
     vi.mocked(useSyncState).mockReturnValue(syncState({ status: 'offline' }))
     renderTab()
@@ -278,7 +278,7 @@ describe('the plan status', () => {
 
   it('shows an error marker with a retry button that retries', () => {
     const retry = vi.fn()
-    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: 'a@b.co' })
+    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: 'a@b.co', name: null, avatarUrl: null })
     vi.mocked(useSyncStatus).mockReturnValue({
       state: 'error',
       error: new Error('x') as never,

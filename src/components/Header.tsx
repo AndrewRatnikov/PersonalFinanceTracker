@@ -7,7 +7,7 @@ import {
   Repeat,
   Settings,
   TrendingUp,
-  User2,
+  UserRound,
 } from 'lucide-react'
 import { BrandIcon } from './BrandIcon'
 import { LanguageToggle } from './LanguageToggle'
@@ -237,13 +237,15 @@ export default function Header() {
               {accountsVisible && (
                 <SheetClose asChild>
                   <Link
-                    to="/profile"
-                    data-testid="nav-link-profile"
+                    to="/settings"
+                    search={{ tab: 'account' }}
+                    data-testid="nav-link-account"
                     className={NAV_LINK_CLASS}
+                    activeOptions={{ includeSearch: true }}
                     activeProps={{ className: NAV_LINK_ACTIVE_CLASS }}
                   >
-                    <User2 className="h-5 w-5" />
-                    <span>{t('nav.profile')}</span>
+                    <UserRound className="h-5 w-5" />
+                    <span>{t('settings.tabs.account')}</span>
                   </Link>
                 </SheetClose>
               )}
