@@ -8,12 +8,15 @@
 //
 // The Transactions page reads Route.useSearch() and Route.useNavigate(); no
 // router is mounted, so both are spied in beforeEach (an empty search = no
-// drawer).
+// drawer). The Income page now does the same (an empty search = no drawer).
 //
 // The Home route now loads the income categories and the recurring items next
 // to categories, expenses, income and budgets; any failure shows the page's
 // query-error (Retry refetches only the failed queries). Without matchMedia no
 // add host renders, and the page settles on home-totals.
+//
+// The Income page shows one combined query-error when the income query or the
+// income-categories query fails; Add is disabled and the filters are hidden.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -66,6 +69,7 @@ vi.mock('@/lib/localDb', () => ({
   deleteIncome: vi.fn(),
   addIncome: vi.fn(),
   addRepeatingIncome: vi.fn(),
+  updateIncome: vi.fn(),
   confirmRecurringOccurrence: vi.fn(),
   skipRecurringOccurrence: vi.fn(),
   addCategory: vi.fn(),
@@ -125,8 +129,8 @@ function renderUi(ui: React.ReactElement) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
 }
 
-// A non-empty list keeps the income form on its select (the empty list shows a
-// router Link, which needs a router).
+// A non-empty list keeps the income drawer on its chips (the empty list shows a
+// router Link).
 const INCOME_CATEGORIES = [{ id: 'ic1', name: 'Salary', icon: null }]
 
 function mockHealthyData() {
@@ -149,6 +153,9 @@ beforeEach(() => {
   // The Transactions page calls both hooks; no router is mounted.
   vi.spyOn(TransactionsRoute, 'useSearch').mockReturnValue({})
   vi.spyOn(TransactionsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
+  // The Income page calls both hooks too.
+  vi.spyOn(IncomeRoute, 'useSearch').mockReturnValue({})
+  vi.spyOn(IncomeRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
   // The Dashboard renders only once the vault session is unlocked.
   setVaultPhase('unlocked')
 })
@@ -556,6 +563,17 @@ describe('Income page query error', () => {
     expect(screen.getByTestId('query-error-retry')).toBeTruthy()
   })
 
+  it('disables Add and the FAB when income fails', async () => {
+    vi.mocked(getAllIncome).mockRejectedValue(new Error('boom'))
+
+    renderPage(IncomeRoute)
+
+    await screen.findByTestId('query-error')
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-fab').disabled).toBe(true)
+    expect(screen.queryByTestId('income-drawer')).toBeNull()
+  })
+
   it('Retry refetches income and recovers when it succeeds', async () => {
     vi.mocked(getAllIncome)
       .mockRejectedValueOnce(new Error('boom'))
@@ -573,16 +591,18 @@ describe('Income page query error', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('query-error')).toBeNull()
     })
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(false)
   })
 
-  it('renders query-error and no form when the income categories fail, and Retry calls getAllIncomeCategories again', async () => {
+  it('renders one query-error and a disabled Add when the income categories fail, and Retry calls getAllIncomeCategories again', async () => {
     vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom'))
 
     renderPage(IncomeRoute)
 
     await screen.findByTestId('query-error')
     expect(screen.getByTestId('income-page')).toBeTruthy()
-    expect(screen.queryByTestId('add-income-form')).toBeNull()
+    expect(screen.getAllByTestId('query-error')).toHaveLength(1)
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(true)
     expect(getAllIncomeCategories).toHaveBeenCalledTimes(1)
 
     vi.mocked(getAllIncomeCategories).mockResolvedValue(INCOME_CATEGORIES)
@@ -591,8 +611,31 @@ describe('Income page query error', () => {
     await waitFor(() => {
       expect(getAllIncomeCategories).toHaveBeenCalledTimes(2)
     })
-    await screen.findByTestId('add-income-form')
-    expect(screen.queryByTestId('query-error')).toBeNull()
+    await waitFor(() => {
+      expect(screen.queryByTestId('query-error')).toBeNull()
+    })
+    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(false)
+  })
+
+  it('shows one combined error when both queries fail, and Retry refetches both', async () => {
+    vi.mocked(getAllIncome).mockRejectedValue(new Error('boom'))
+    vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom'))
+
+    renderPage(IncomeRoute)
+
+    await screen.findByTestId('query-error')
+    await waitFor(() => {
+      expect(getAllIncome).toHaveBeenCalledTimes(1)
+      expect(getAllIncomeCategories).toHaveBeenCalledTimes(1)
+    })
+    expect(screen.getAllByTestId('query-error')).toHaveLength(1)
+
+    fireEvent.click(screen.getByTestId('query-error-retry'))
+
+    await waitFor(() => {
+      expect(getAllIncome).toHaveBeenCalledTimes(2)
+      expect(getAllIncomeCategories).toHaveBeenCalledTimes(2)
+    })
   })
 
   it('shows no error block when income loads', async () => {

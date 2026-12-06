@@ -1,6 +1,7 @@
 // No CONTRACT_GAPs. Public surface of the localDb barrel (split into src/lib/db/).
 // Runtime names: captured from today's single file; the stub ENABLE_SUPABASE_SYNC is
 // the one removal. Types: checked by `tsc --noEmit` through the type-only import.
+// The barrel gains `updateIncome` (90 runtime exports).
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
@@ -104,6 +105,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'unlockLocalDb',
   'updateCategory',
   'updateExpense',
+  'updateIncome',
   'updateIncomeCategory',
   'updateRecurring',
   'updateSpaceEntry',
@@ -118,11 +120,16 @@ const keys = Object.keys(await import('@/lib/localDb')).sort()
 
 describe('localDb barrel exports', () => {
   it('exports exactly the captured runtime names (ENABLE_SUPABASE_SYNC aside)', () => {
-    expect(EXPECTED_RUNTIME_EXPORTS).toHaveLength(89)
-    expect(new Set(EXPECTED_RUNTIME_EXPORTS).size).toBe(89)
+    expect(EXPECTED_RUNTIME_EXPORTS).toHaveLength(90)
+    expect(new Set(EXPECTED_RUNTIME_EXPORTS).size).toBe(90)
     expect(keys.filter((k) => k !== 'ENABLE_SUPABASE_SYNC')).toEqual(
       [...EXPECTED_RUNTIME_EXPORTS].sort(),
     )
+  })
+
+  it('exports updateIncome next to updateIncomeCategory', () => {
+    expect(keys).toContain('updateIncome')
+    expect(keys).toContain('updateIncomeCategory')
   })
 
   it('no longer exports the dead ENABLE_SUPABASE_SYNC stub', () => {

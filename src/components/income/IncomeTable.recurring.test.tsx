@@ -1,7 +1,8 @@
 // No CONTRACT_GAPs: income-recurring-icon, its title and the optional
 // recurringId / occurrenceDate fields are specified in the Interface Contract
 // (component changes: IncomeTable). The required mainCurrency prop comes from
-// the EntryAmount contract.
+// the EntryAmount contract; the required onEdit prop from the IncomeTable
+// (modified) contract.
 
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -31,6 +32,7 @@ function renderTable(income: Array<IncomeEntry>) {
       isDeleting={false}
       mainCurrency="UAH"
       onDelete={vi.fn()}
+      onEdit={vi.fn()}
     />,
   )
 }
@@ -89,5 +91,13 @@ describe('IncomeTable recurring icon', () => {
       'pending',
     )
     expect(within(row).queryByTestId('income-recurring-icon')).not.toBeNull()
+  })
+
+  it('a generated row can still be edited', () => {
+    renderTable([entry({ recurringId: 'r1', occurrenceDate: '2026-03-10' })])
+
+    expect(
+      within(screen.getByTestId('income-row')).getByTestId('income-edit-button'),
+    ).toBeTruthy()
   })
 })

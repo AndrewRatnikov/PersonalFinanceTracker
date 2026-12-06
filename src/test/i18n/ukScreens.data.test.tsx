@@ -18,6 +18,9 @@
 // getAllBudgets (not getExpensesForRange) and settles on analytics-summary /
 // analytics-where; the empty period settles on analytics-empty. The category
 // detail sheet has its own Ukrainian close button, so no English "Close" leaks.
+// Income: the page is laid out like Transactions (header with the category
+// filter and the Add income button, one table card, FAB) and its add / edit
+// drawer is opened through Route.useSearch (spied, as for Transactions).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -110,6 +113,7 @@ vi.mock('@/lib/localDb', () => ({
   addIncome: vi.fn(),
   deleteIncome: vi.fn(),
   addRepeatingIncome: vi.fn(),
+  updateIncome: vi.fn(),
   addRecurring: vi.fn(),
   updateRecurring: vi.fn(),
   setRecurringPaused: vi.fn(),
@@ -411,6 +415,9 @@ beforeEach(() => {
   vi.spyOn(AnalyticsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
   vi.spyOn(TransactionsRoute, 'useSearch').mockReturnValue({ add: 'expense' })
   vi.spyOn(TransactionsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
+  // The Income page calls both hooks; an empty search = no drawer.
+  vi.spyOn(IncomeRoute, 'useSearch').mockReturnValue({})
+  vi.spyOn(IncomeRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
   vi.spyOn(SettingsRoute, 'useSearch').mockReturnValue({})
   vi.spyOn(SettingsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
 })
@@ -617,14 +624,52 @@ describe('Transactions page with the drawer open, in Ukrainian', () => {
 })
 
 describe('Income page in Ukrainian', () => {
-  it('has no English UI words in the form and the table', async () => {
+  it('has no English UI words in the header, the Add button and the table', async () => {
     renderRoute(IncomeRoute)
 
     await screen.findByTestId('income-page')
-    await screen.findByTestId('add-income-form')
     await screen.findAllByTestId('income-row')
-    expect(screen.getByTestId('income-form-submit').textContent).toMatch(CYRILLIC)
+    expect(screen.queryByTestId('add-income-form')).toBeNull()
+    expect(screen.getByTestId('income-add-btn').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('income-add-fab').getAttribute('aria-label')).toMatch(CYRILLIC)
     expect(screen.getByTestId('income-row').textContent).toMatch(/30\s000,00 грн/u)
+    expect(screen.getByTestId('income-edit-button').getAttribute('aria-label')).toMatch(CYRILLIC)
+    expect(screen.queryByTestId('income-drawer')).toBeNull()
+    expectUkrainianOnly()
+  })
+
+  it('has no English UI words with the add drawer open', async () => {
+    vi.spyOn(IncomeRoute, 'useSearch').mockReturnValue({ add: 'income' })
+
+    renderRoute(IncomeRoute)
+
+    await screen.findAllByTestId('income-row')
+    const drawer = await screen.findByTestId('income-drawer')
+    expect(drawer.getAttribute('data-mode')).toBe('add')
+    expect(screen.getByTestId('income-drawer-title').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('income-drawer-save').textContent).toMatch(CYRILLIC)
+    expect(screen.getByTestId('income-drawer-cancel').textContent).toMatch(CYRILLIC)
+    expectUkrainianOnly()
+  })
+
+  it('has no English UI words with the edit drawer open', async () => {
+    vi.spyOn(IncomeRoute, 'useSearch').mockReturnValue({ edit: 'i1' })
+
+    renderRoute(IncomeRoute)
+
+    const drawer = await screen.findByTestId('income-drawer')
+    expect(drawer.getAttribute('data-mode')).toBe('edit')
+    expect(screen.getByTestId('income-drawer-title').textContent).toMatch(CYRILLIC)
+    expect(screen.queryByTestId('income-drawer-repeat')).toBeNull()
+    expectUkrainianOnly()
+  })
+
+  it('has no English UI words in the query error state', async () => {
+    vi.mocked(getAllIncome).mockRejectedValue(new Error('boom'))
+
+    renderRoute(IncomeRoute)
+
+    await screen.findByTestId('query-error')
     expectUkrainianOnly()
   })
 })
