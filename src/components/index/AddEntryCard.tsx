@@ -1,36 +1,52 @@
-import { useEffect, useRef, useState } from 'react'
+import { useImperativeHandle, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import type * as React from 'react'
 
 import type { Category, Currency, Expense, IncomeEntry } from '@/lib/domain'
 import type { ExpenseDrawerInitial } from '@/lib/expenseDraft'
-import type { EntryKind } from '@/components/index/AddEntryForm'
+import type {
+  AddEntryLayout,
+  EntryKind,
+} from '@/components/index/AddEntryForm'
+import type { CustomizeSource } from '@/components/index/RepeatLastChips'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { Card, CardContent } from '@/components/ui/card'
 import { AddEntryForm } from '@/components/index/AddEntryForm'
 import { RepeatLastChips } from '@/components/index/RepeatLastChips'
 
+export interface AddEntryCardHandle {
+  /** Switch to Expense, (phone) scroll the card into view, focus Amount. Synchronous. */
+  startExpense: () => void
+}
+
 interface AddEntryCardProps {
+  layout: AddEntryLayout
   expenseCategories: Array<Category>
   incomeCategories: Array<Category>
   expenses: Array<Expense>
   income: Array<IncomeEntry>
   mainCurrency: Currency
-  /** A changing nonce: switch to Expense and focus Amount. */
-  focusRequest?: number
   /** lg: placement from the route. */
   className?: string
+  ref?: React.Ref<AddEntryCardHandle>
 }
 
-// Home on desktop: the add form in an always-open card with Expense / Income
-// tabs. The kind is local state and always starts on Expense.
+// Home's add host on both layouts: the add form in an always-open card with
+// Expense / Income tabs and the Repeat last chips; `layout` only switches the
+// form's fields. The kind is local state and always starts on Expense. Every
+// focus that must raise the phone keyboard runs synchronously inside the
+// user's own event (flushSync first when the form must re-render), never in
+// an effect or a timer; the desktop moves no focus after a fill.
 export function AddEntryCard({
+  layout,
   expenseCategories,
   incomeCategories,
   expenses,
   income,
   mainCurrency,
-  focusRequest,
   className,
+  ref,
 }: AddEntryCardProps) {
   const { t } = useT()
   const [kind, setKind] = useState<EntryKind>('expense')
@@ -39,20 +55,46 @@ export function AddEntryCard({
     initial?: ExpenseDrawerInitial
     nonce: number
   }>({ nonce: 0 })
-  const [focusPending, setFocusPending] = useState(false)
   const amountRef = useRef<HTMLInputElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const isPhone = layout === 'phone'
 
-  useEffect(() => {
-    if (focusRequest === undefined) return
-    setKind('expense')
-    setFocusPending(true)
-  }, [focusRequest])
+  useImperativeHandle(
+    ref,
+    () => ({
+      startExpense: () => {
+        flushSync(() => setKind('expense'))
+        if (isPhone) {
+          cardRef.current?.scrollIntoView({ block: 'start' })
+          amountRef.current?.focus({ preventScroll: true })
+        } else {
+          amountRef.current?.focus()
+        }
+      },
+    }),
+    [isPhone],
+  )
 
-  useEffect(() => {
-    if (!focusPending) return
-    amountRef.current?.focus()
-    setFocusPending(false)
-  }, [focusPending, kind])
+  const handleCustomize = (
+    initial: ExpenseDrawerInitial,
+    source: CustomizeSource,
+  ) => {
+    const fill = () => {
+      setKind('expense')
+      setPrefill((p) => ({ initial, nonce: p.nonce + 1 }))
+    }
+    if (source === 'longPress') {
+      // The timer is no user gesture: focus waits for the pointerup.
+      fill()
+      return
+    }
+    flushSync(fill)
+    if (isPhone) amountRef.current?.focus()
+  }
+
+  const handleLongPressEnd = () => {
+    if (isPhone) amountRef.current?.focus()
+  }
 
   const tabs: Array<{ id: EntryKind; label: string; testId: string }> = [
     {
@@ -68,7 +110,12 @@ export function AddEntryCard({
   ]
 
   return (
-    <Card data-testid="add-card" className={cn('min-w-0', className)}>
+    <Card
+      ref={cardRef}
+      data-testid="add-card"
+      // overflow-visible: the phone currency list must not be clipped.
+      className={cn('min-w-0 overflow-visible', className)}
+    >
       <CardContent className="flex flex-col gap-4">
         <div
           role="tablist"
@@ -101,17 +148,15 @@ export function AddEntryCard({
           <RepeatLastChips
             expenses={expenses}
             categories={expenseCategories}
-            onCustomize={(initial) => {
-              setKind('expense')
-              setPrefill((p) => ({ initial, nonce: p.nonce + 1 }))
-            }}
+            onCustomize={handleCustomize}
+            onLongPressEnd={handleLongPressEnd}
           />
         )}
 
         <AddEntryForm
           key={prefill.nonce}
           kind={kind}
-          variant="card"
+          variant={layout}
           categories={kind === 'expense' ? expenseCategories : incomeCategories}
           mainCurrency={mainCurrency}
           entries={kind === 'expense' ? expenses : income}

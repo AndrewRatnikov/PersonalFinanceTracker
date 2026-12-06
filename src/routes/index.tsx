@@ -1,12 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useRef } from 'react'
 
-import type { AddSheetState } from '@/components/index/AddEntryBar'
+import type { AddEntryCardHandle } from '@/components/index/AddEntryCard'
 import { useT } from '@/i18n'
 
-import { AddEntryBar } from '@/components/index/AddEntryBar'
 import { AddEntryCard } from '@/components/index/AddEntryCard'
 import { AttentionRow } from '@/components/index/AttentionRow'
 import { FamilyEmptyState } from '@/components/index/FamilyEmptyState'
@@ -36,27 +35,16 @@ function IndexRoute() {
   return phase === 'unlocked' ? <Dashboard /> : <LandingPage />
 }
 
-// Home, add first: phones get a fixed bottom bar that opens the add sheet;
-// from 1024 px the add form is an always-open card in the left column. The
-// attention row, totals and feed are one tree in phone order, placed with
-// lg:-only grid classes.
+// Home, add first: one always-open AddEntryCard, first in the DOM on both
+// layouts (top of the page on phones, the left column from 1024 px); only its
+// fields switch with the layout. The attention row, totals and feed are one
+// tree in phone order, placed with lg:-only grid classes.
 function Dashboard() {
   const { lang } = useT()
-  // null until the 1024 px query is known (no matchMedia, SSR): no add host.
+  // null until the 1024 px query is known (no matchMedia, SSR): no add card.
   const wide = useWideLayout()
-  // The phone add sheet: local state, never in the URL.
-  const [sheet, setSheet] = useState<AddSheetState | null>(null)
-  const [barHeight, setBarHeight] = useState(0)
-  // The Family empty state's "Add the first expense" on desktop.
-  const [focusRequest, setFocusRequest] = useState<number | undefined>(
-    undefined,
-  )
-
-  // Crossing to desktop discards an open sheet: the bar unmounts and the
-  // card starts empty.
-  useEffect(() => {
-    if (wide === true) setSheet(null)
-  }, [wide])
+  // The Family empty state's "Add the first expense" focuses the card's Amount.
+  const addCardRef = useRef<AddEntryCardHandle>(null)
 
   const todayStr = dayjs().format('YYYY-MM-DD')
   const { from, to } = useMemo(
@@ -194,32 +182,31 @@ function Dashboard() {
   // Family: an empty space offers its first steps in the feed's place.
   const familyEmpty = isFamily && expenses.length === 0 && income.length === 0
 
-  const handleAddFirst = () => {
-    if (wide === true) setFocusRequest((n) => (n ?? 0) + 1)
-    else if (wide === false) setSheet({ kind: 'expense', nonce: Date.now() })
-  }
+  // Synchronous inside the tap, so the phone keyboard comes up.
+  const handleAddFirst = () => addCardRef.current?.startExpense()
 
   return (
     <PageShell>
       <PageContainer
         data-testid="dashboard-page"
         className="flex flex-col gap-6"
-        style={wide === false ? { paddingBottom: barHeight } : undefined}
       >
         <div
           data-testid="dashboard-grid"
           className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8"
         >
-          {wide === true && (
+          {wide !== null && (
+            // The layout is in the key: crossing 1024 px remounts it empty.
             <AddEntryCard
-              key={`add-card-${spaceId}`}
+              ref={addCardRef}
+              key={`add-card-${spaceId}-${wide ? 'desktop' : 'phone'}`}
+              layout={wide ? 'desktop' : 'phone'}
               className="lg:col-start-1 lg:row-start-1"
               expenseCategories={categories}
               incomeCategories={incomeCategories}
               expenses={expenses}
               income={income}
               mainCurrency={mainCurrency}
-              focusRequest={focusRequest}
             />
           )}
           <div
@@ -253,20 +240,6 @@ function Dashboard() {
           </div>
         </div>
       </PageContainer>
-
-      {wide === false && (
-        <AddEntryBar
-          key={`add-bar-${spaceId}`}
-          expenseCategories={categories}
-          incomeCategories={incomeCategories}
-          expenses={expenses}
-          income={income}
-          mainCurrency={mainCurrency}
-          sheet={sheet}
-          onSheetChange={setSheet}
-          onHeightChange={setBarHeight}
-        />
-      )}
     </PageShell>
   )
 }
