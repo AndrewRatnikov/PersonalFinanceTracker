@@ -49,6 +49,9 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-12-06](2026-12-06-income-drawer-separate-from-expense-drawer.md) | Income adds and edits through its own IncomeDrawer, not a generalised ExpenseDrawer | Accepted |
 | [2026-12-06](2026-12-06-income-drawer-driven-by-url-params.md) | The Income drawer is driven by `?add=income`, `?edit=<id>` and `space` URL params | Accepted |
 | [2026-12-06](2026-12-06-update-income-edits-four-fields-only.md) | Editing income changes only amount, currency, category and description | Accepted |
+| [2026-12-06](2026-12-06-next-payment-is-earliest-unpaused-expense-not-overdue.md) | The "next payment" is the earliest unpaused expense due today or later; overdue shows a destructive date, and only Ask items get "Due" | Accepted |
+| [2026-12-06](2026-12-06-recurring-drawer-driven-by-url-params.md) | The Recurring drawer is driven by `?add=recurring` and `?edit=<id>` only, with no `space` param | Accepted |
+| [2026-12-06](2026-12-06-recurring-drawer-third-copy-of-sheet-shell.md) | The Recurring drawer is a third separate Sheet component with its own copy of the drawer shell | Accepted |
 
 ## Where else decisions live
 
