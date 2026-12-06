@@ -1,6 +1,6 @@
 # Home adds through its own local sheet; system back closes it through a same-URL history entry
 
-- **Status:** Accepted
+- **Status:** Superseded by [2026-12-05-home-has-no-add-sheet-no-back-to-close](2026-12-05-home-has-no-add-sheet-no-back-to-close.md)
 - **Date:** 2026-12-04
 - **Source:** orchestrator run `run_20261204_193631` (Home: add first; the design doc forbids the sheet state in the URL)
 - **Code:** `src/lib/useCloseOnBack.ts`, `src/components/index/AddEntryBar.tsx`, `src/components/index/AddEntryForm.tsx`, `src/components/index/CategoryListbox.tsx`
