@@ -1,8 +1,8 @@
-// No CONTRACT_GAPs: RepeatLastChips props, testids, undo and long-press
-// behaviour are fully specified in the Interface Contract (component:
-// RepeatLastChips) and plan section 6. Timers: only setTimeout / clearTimeout
-// are faked, and the fake clock is switched off again before anything awaits
-// (Testing Library's waitFor needs the real timers).
+// No CONTRACT_GAPs: RepeatLastChips props (onCustomize with a CustomizeSource,
+// onLongPressEnd), testids, undo and long-press behaviour are specified in the
+// Interface Contract (component: RepeatLastChips) and plan section 4. Timers:
+// only setTimeout / clearTimeout are faked, and the fake clock is switched off
+// again before anything awaits (Testing Library's waitFor needs the real timers).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -11,8 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Category, Expense } from '@/lib/domain'
 import type { ExpenseDrawerInitial } from '@/lib/expenseDraft'
-import { LONG_PRESS_MS, RepeatLastChips } from '@/components/index/RepeatLastChips'
+import type { CustomizeSource } from '@/components/index/RepeatLastChips'
 import { addExpense, deleteExpense } from '@/lib/localDb'
+import { LONG_PRESS_MS, RepeatLastChips } from '@/components/index/RepeatLastChips'
 
 vi.mock('@/lib/localDb', () => ({
   addExpense: vi.fn(),
@@ -52,7 +53,8 @@ function renderChips(
   expenses: ReadonlyArray<Expense>,
   categories: Array<Category> = CATEGORIES,
 ) {
-  const onCustomize = vi.fn<(initial: ExpenseDrawerInitial) => void>()
+  const onCustomize = vi.fn<(initial: ExpenseDrawerInitial, source: CustomizeSource) => void>()
+  const onLongPressEnd = vi.fn<() => void>()
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -63,10 +65,11 @@ function renderChips(
         expenses={expenses}
         categories={categories}
         onCustomize={onCustomize}
+        onLongPressEnd={onLongPressEnd}
       />
     </QueryClientProvider>,
   )
-  return { onCustomize, invalidate, ...view }
+  return { onCustomize, onLongPressEnd, invalidate, ...view }
 }
 
 const chips = () => screen.getAllByTestId('repeat-last-chip')
@@ -246,13 +249,14 @@ describe('RepeatLastChips: tap to add', () => {
     expect(vi.mocked(toast.success).mock.calls[0][0]).toBe('Added Food · 65 UAH')
   })
 
-  it('does not open the editor', async () => {
-    const { onCustomize } = renderChips([expense(1)])
+  it('does not open the editor and does not report a long-press end', async () => {
+    const { onCustomize, onLongPressEnd } = renderChips([expense(1)])
 
     fireEvent.click(chips()[0])
 
     await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
     expect(onCustomize).not.toHaveBeenCalled()
+    expect(onLongPressEnd).not.toHaveBeenCalled()
   })
 
   it('reports a failed add and shows no success toast', async () => {
@@ -314,18 +318,21 @@ describe('RepeatLastChips: Undo', () => {
 })
 
 describe('RepeatLastChips: "…" button', () => {
-  it('opens the editor with the candidate and adds nothing', () => {
+  it('opens the editor with the candidate and the "more" source, and adds nothing', () => {
     const { onCustomize } = renderChips([expense(1)])
 
     fireEvent.click(mores()[0])
 
     expect(onCustomize).toHaveBeenCalledTimes(1)
-    expect(onCustomize).toHaveBeenCalledWith({
-      categoryId: 'cat-coffee',
-      amount: '65',
-      currency: 'UAH',
-      description: 'Coffee',
-    })
+    expect(onCustomize).toHaveBeenCalledWith(
+      {
+        categoryId: 'cat-coffee',
+        amount: '65',
+        currency: 'UAH',
+        description: 'Coffee',
+      },
+      'more',
+    )
     expect(addExpense).not.toHaveBeenCalled()
   })
 
@@ -337,12 +344,15 @@ describe('RepeatLastChips: "…" button', () => {
 
     fireEvent.click(mores()[1])
 
-    expect(onCustomize).toHaveBeenCalledWith({
-      categoryId: 'cat-server',
-      amount: '12.5',
-      currency: 'USD',
-      description: 'Hosting',
-    })
+    expect(onCustomize).toHaveBeenCalledWith(
+      {
+        categoryId: 'cat-server',
+        amount: '12.5',
+        currency: 'USD',
+        description: 'Hosting',
+      },
+      'more',
+    )
   })
 
   it('leaves the description out when there is none', () => {
@@ -354,6 +364,14 @@ describe('RepeatLastChips: "…" button', () => {
     expect(Object.keys(initial)).not.toContain('description')
     expect(initial.amount).toBe('65')
   })
+
+  it('does not call onLongPressEnd', () => {
+    const { onLongPressEnd } = renderChips([expense(1)])
+
+    fireEvent.click(mores()[0])
+
+    expect(onLongPressEnd).not.toHaveBeenCalled()
+  })
 })
 
 describe('RepeatLastChips: long press', () => {
@@ -361,19 +379,22 @@ describe('RepeatLastChips: long press', () => {
     expect(LONG_PRESS_MS).toBe(500)
   })
 
-  it('opens the editor after the threshold and swallows the click that follows', async () => {
+  it('opens the editor after the threshold with the "longPress" source and swallows the click that follows', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { onCustomize } = renderChips([expense(1)])
 
     fireEvent.pointerDown(chips()[0])
     vi.advanceTimersByTime(LONG_PRESS_MS)
     expect(onCustomize).toHaveBeenCalledTimes(1)
-    expect(onCustomize).toHaveBeenCalledWith({
-      categoryId: 'cat-coffee',
-      amount: '65',
-      currency: 'UAH',
-      description: 'Coffee',
-    })
+    expect(onCustomize).toHaveBeenCalledWith(
+      {
+        categoryId: 'cat-coffee',
+        amount: '65',
+        currency: 'UAH',
+        description: 'Coffee',
+      },
+      'longPress',
+    )
     fireEvent.pointerUp(chips()[0])
     fireEvent.click(chips()[0])
 
@@ -397,7 +418,7 @@ describe('RepeatLastChips: long press', () => {
 
   it('a short press still adds on click', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { onCustomize } = renderChips([expense(1)])
+    const { onCustomize, onLongPressEnd } = renderChips([expense(1)])
 
     fireEvent.pointerDown(chips()[0])
     vi.advanceTimersByTime(LONG_PRESS_MS - 100)
@@ -408,6 +429,7 @@ describe('RepeatLastChips: long press', () => {
     vi.useRealTimers()
     await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
     expect(onCustomize).not.toHaveBeenCalled()
+    expect(onLongPressEnd).not.toHaveBeenCalled()
   })
 
   it.each(['pointerLeave', 'pointerCancel'] as const)(
@@ -435,12 +457,15 @@ describe('RepeatLastChips: long press', () => {
     fireEvent.pointerDown(chips()[1])
     vi.advanceTimersByTime(LONG_PRESS_MS)
 
-    expect(onCustomize).toHaveBeenCalledWith({
-      categoryId: 'cat-food',
-      amount: '120',
-      currency: 'UAH',
-      description: 'Lunch',
-    })
+    expect(onCustomize).toHaveBeenCalledWith(
+      {
+        categoryId: 'cat-food',
+        amount: '120',
+        currency: 'UAH',
+        description: 'Lunch',
+      },
+      'longPress',
+    )
   })
 
   it('suppresses the browser context menu on a chip', () => {
@@ -449,5 +474,110 @@ describe('RepeatLastChips: long press', () => {
     const notPrevented = fireEvent.contextMenu(chips()[0])
 
     expect(notPrevented).toBe(false)
+  })
+})
+
+describe('RepeatLastChips: onLongPressEnd', () => {
+  it('is called by the pointerup that ends a press whose long press already fired, not before', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { onCustomize, onLongPressEnd } = renderChips([expense(1)])
+
+    fireEvent.pointerDown(chips()[0])
+    vi.advanceTimersByTime(LONG_PRESS_MS)
+    expect(onCustomize).toHaveBeenCalledTimes(1)
+    expect(onLongPressEnd).not.toHaveBeenCalled()
+
+    fireEvent.pointerUp(chips()[0])
+
+    expect(onLongPressEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('is called after onCustomize, never the other way round', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const order: Array<string> = []
+    const onCustomize = vi.fn(() => {
+      order.push('customize')
+    })
+    const onLongPressEnd = vi.fn(() => {
+      order.push('end')
+    })
+    const client = new QueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <RepeatLastChips
+          expenses={[expense(1)]}
+          categories={CATEGORIES}
+          onCustomize={onCustomize}
+          onLongPressEnd={onLongPressEnd}
+        />
+      </QueryClientProvider>,
+    )
+
+    fireEvent.pointerDown(chips()[0])
+    vi.advanceTimersByTime(LONG_PRESS_MS)
+    fireEvent.pointerUp(chips()[0])
+
+    expect(order).toEqual(['customize', 'end'])
+  })
+
+  it('is not called by a pointerup before the threshold', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { onLongPressEnd } = renderChips([expense(1)])
+
+    fireEvent.pointerDown(chips()[0])
+    vi.advanceTimersByTime(LONG_PRESS_MS - 1)
+    fireEvent.pointerUp(chips()[0])
+    vi.advanceTimersByTime(LONG_PRESS_MS)
+
+    expect(onLongPressEnd).not.toHaveBeenCalled()
+  })
+
+  it('is not called when the press was cancelled after it fired', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { onCustomize, onLongPressEnd } = renderChips([expense(1)])
+
+    fireEvent.pointerDown(chips()[0])
+    vi.advanceTimersByTime(LONG_PRESS_MS)
+    fireEvent.pointerCancel(chips()[0])
+
+    expect(onCustomize).toHaveBeenCalledTimes(1)
+    expect(onLongPressEnd).not.toHaveBeenCalled()
+  })
+
+  it('belongs to one press: a later short press does not call it again', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { onLongPressEnd } = renderChips([expense(1)])
+
+    fireEvent.pointerDown(chips()[0])
+    vi.advanceTimersByTime(LONG_PRESS_MS)
+    fireEvent.pointerUp(chips()[0])
+    expect(onLongPressEnd).toHaveBeenCalledTimes(1)
+
+    fireEvent.pointerDown(chips()[0])
+    vi.advanceTimersByTime(100)
+    fireEvent.pointerUp(chips()[0])
+
+    expect(onLongPressEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('is optional: a long press without it still works', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const onCustomize = vi.fn()
+    const client = new QueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <RepeatLastChips
+          expenses={[expense(1)]}
+          categories={CATEGORIES}
+          onCustomize={onCustomize}
+        />
+      </QueryClientProvider>,
+    )
+
+    fireEvent.pointerDown(chips()[0])
+    vi.advanceTimersByTime(LONG_PRESS_MS)
+
+    expect(() => fireEvent.pointerUp(chips()[0])).not.toThrow()
+    expect(onCustomize).toHaveBeenCalledTimes(1)
   })
 })

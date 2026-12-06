@@ -1,17 +1,19 @@
 // CONTRACT_GAP: family-empty-invite / family-empty-move navigate through
 //   useNavigate from @tanstack/react-router (plan section 5); the mock asserts
 //   the target path only (/settings, /transactions).
-// CONTRACT_GAP: how "Add the first expense" is observed on desktop is not in
-//   the contract beyond focusRequest ("switch to Expense and focus Amount"); it
-//   is asserted as the Amount input being focused.
+// CONTRACT_GAP: how "Add the first expense" is observed is not in the contract
+//   beyond the add-card handle ("switch to Expense, (phone) scroll the card into
+//   view, focus Amount, synchronous"); it is asserted as the Amount input being
+//   the active element while the click is still being dispatched, and as
+//   scrollIntoView having been called on the add-card (phone only).
 //
-// Home in a Family: cues, the add card / sheet, the empty state, read-only and
-// paused, and the data following the switch. The add-first layout replaced the
-// month-by-member card and the Quick Add form: window.matchMedia is a fake
-// (wide = card, otherwise bar + sheet), ResizeObserver / scrollIntoView are
-// stubbed for the Radix listbox, and the three banner data readers
-// (installHint, appSettings, backupReminder) are mocked so the attention row is
-// empty unless a test fills it.
+// Home in a Family: cues, the add card, the empty state, read-only and paused,
+// and the data following the switch. The card is the one add host on both
+// layouts: window.matchMedia is a fake (wide = desktop fields, otherwise the
+// phone fields; no bar, no sheet), ResizeObserver / scrollIntoView are stubbed
+// for the Radix listbox, and the three banner data readers (installHint,
+// appSettings, backupReminder) are mocked so the attention row is empty unless
+// a test fills it.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -207,6 +209,20 @@ class FakeResizeObserver {
   disconnect() {}
 }
 
+// document.activeElement as seen by a listener on the document while the event
+// is still being dispatched: before act() flushes effects, so a focus() in an
+// effect or a timer is not seen.
+function activeElementDuringDispatch(type: string, fire: () => void): Element | null {
+  let seen = null as Element | null
+  const listener = () => {
+    seen = document.activeElement
+  }
+  document.addEventListener(type, listener, { once: true })
+  fire()
+  document.removeEventListener(type, listener)
+  return seen
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   setLang('en', { persist: false })
@@ -263,18 +279,32 @@ describe('Family home cues', () => {
     expect(screen.queryByTestId('family-month-card')).toBeNull()
   })
 
-  it('phone: shows "Adding to <name>" in the sheet', async () => {
+  it('phone: shows "Adding to <name>" in the add card at once, with no bar and no sheet', async () => {
     installMatchMedia(false)
     renderPage(familyValue())
     await screen.findByTestId('home-totals')
-    expect(screen.queryByTestId('add-entry-space-cue')).toBeNull()
 
-    fireEvent.click(screen.getByTestId('add-bar-expense'))
-
-    const sheet = await screen.findByTestId('add-sheet')
-    expect(within(sheet).getByTestId('add-entry-space-cue').textContent).toBe(
+    const card = screen.getByTestId('add-card')
+    expect(within(card).getByTestId('add-entry-space-cue').textContent).toBe(
       translate('en', 'space.adding', { name: 'Our home' }),
     )
+    expect(screen.getAllByTestId('add-entry-space-cue')).toHaveLength(1)
+    for (const id of ['add-bar', 'add-bar-expense', 'add-sheet']) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
+  })
+
+  it('phone: the cue sits below the Repeat last chips and above Amount', async () => {
+    installMatchMedia(false)
+    renderPage(familyValue())
+    await screen.findByTestId('home-totals')
+
+    const row = await screen.findByTestId('repeat-last-row')
+    const cue = screen.getByTestId('add-entry-space-cue')
+    const follows = (a: HTMLElement, b: HTMLElement) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(row, cue)).toBe(true)
+    expect(follows(cue, screen.getByTestId('add-entry-amount'))).toBe(true)
   })
 
   it('shows none of this in Personal, even with a Family held', async () => {
@@ -342,15 +372,14 @@ describe('the data follows the active space', () => {
     expect(addExpense).not.toHaveBeenCalled()
   })
 
-  it('an expense added in the phone sheet in the Family is stored in the Family only', async () => {
+  it('an expense added in the phone card in the Family is stored in the Family only', async () => {
     installMatchMedia(false)
     renderPage(familyValue())
     await screen.findByTestId('home-totals')
 
-    fireEvent.click(screen.getByTestId('add-bar-expense'))
-    const sheet = await screen.findByTestId('add-sheet')
-    fireEvent.change(within(sheet).getByTestId('add-entry-amount'), { target: { value: '15' } })
-    fireEvent.click(within(sheet).getByTestId('add-entry-save'))
+    const card = screen.getByTestId('add-card')
+    fireEvent.change(within(card).getByTestId('add-entry-amount'), { target: { value: '15' } })
+    fireEvent.click(within(card).getByTestId('add-entry-save'))
 
     await waitFor(() => expect(fam.addExpense).toHaveBeenCalledTimes(1))
     expect(fam.addExpense.mock.calls[0][0]).toMatchObject({ amount: 15 })
@@ -428,31 +457,57 @@ describe('empty Family', () => {
     expect(JSON.stringify(navigate.mock.calls.at(-1)?.[0])).toContain('/transactions')
   })
 
-  it('desktop: Add the first expense focuses the Amount of the card', async () => {
+  it('desktop: Add the first expense focuses the Amount of the card inside the click, without scrolling', async () => {
     renderPage(familyValue())
     await screen.findByTestId('family-empty-state')
+    const add = screen.getByTestId('family-empty-add')
 
-    fireEvent.click(screen.getByTestId('family-empty-add'))
+    const seen = activeElementDuringDispatch('click', () => fireEvent.click(add))
 
-    await waitFor(() => {
-      expect(document.activeElement).toBe(within(screen.getByTestId('add-card')).getByTestId('add-entry-amount'))
-    })
+    const amount = within(screen.getByTestId('add-card')).getByTestId('add-entry-amount')
+    expect(seen).toBe(amount)
+    expect(document.activeElement).toBe(amount)
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
     expect(screen.queryByTestId('expense-drawer')).toBeNull()
   })
 
-  it('phone: Add the first expense opens the expense sheet in the Family', async () => {
+  it('phone: Add the first expense scrolls the card into view and focuses Amount inside the click', async () => {
     installMatchMedia(false)
+    const scrolled: Array<Element> = []
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this)
+    })
     renderPage(familyValue())
     await screen.findByTestId('family-empty-state')
+    const add = screen.getByTestId('family-empty-add')
+
+    const seen = activeElementDuringDispatch('click', () => fireEvent.click(add))
+
+    const card = screen.getByTestId('add-card')
+    expect(seen).toBe(within(card).getByTestId('add-entry-amount'))
+    expect(scrolled).toEqual([card])
+    expect(within(card).getByTestId('add-entry-space-cue').textContent).toBe(
+      translate('en', 'space.adding', { name: 'Our home' }),
+    )
+    for (const id of ['add-bar', 'add-sheet', 'expense-drawer']) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
+  })
+
+  it.each([
+    ['phone', false],
+    ['desktop', true],
+  ])('%s: Add the first expense switches the card back to Expense', async (_name, wide) => {
+    installMatchMedia(wide)
+    renderPage(familyValue())
+    await screen.findByTestId('family-empty-state')
+    fireEvent.click(screen.getByTestId('add-card-tab-income'))
+    expect(screen.getByTestId('add-card-tab-income').getAttribute('aria-selected')).toBe('true')
 
     fireEvent.click(screen.getByTestId('family-empty-add'))
 
-    const sheet = await screen.findByTestId('add-sheet')
-    expect(screen.getByTestId('add-sheet-title').textContent).toBe(translate('en', 'dashboard.addExpense'))
-    expect(within(sheet).getByTestId('add-entry-space-cue').textContent).toBe(
-      translate('en', 'space.adding', { name: 'Our home' }),
-    )
-    expect(screen.queryByTestId('expense-drawer')).toBeNull()
+    expect(screen.getByTestId('add-card-tab-expense').getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByTestId('add-card-tab-income').getAttribute('aria-selected')).toBe('false')
   })
 
   it('is not shown when Personal is empty or when the Family has entries', async () => {
@@ -481,13 +536,46 @@ describe('read-only and paused', () => {
     expect(screen.getByTestId<HTMLButtonElement>('add-entry-save').disabled).toBe(true)
   })
 
-  it('read-only on the phone: both bar buttons are disabled', async () => {
+  it('read-only on the phone: Amount, the pill, Category, the description row, Date, Save and the chips are disabled', async () => {
     installMatchMedia(false)
     renderPage(familyValue({ readOnly: true }))
 
     await screen.findByTestId('space-readonly-banner')
-    expect((await screen.findByTestId<HTMLButtonElement>('add-bar-expense')).disabled).toBe(true)
-    expect(screen.getByTestId<HTMLButtonElement>('add-bar-income').disabled).toBe(true)
+    const card = await screen.findByTestId('add-card')
+    expect(within(card).getByTestId<HTMLInputElement>('add-entry-amount').disabled).toBe(true)
+    expect(within(card).getByTestId<HTMLButtonElement>('add-entry-currency-pill').disabled).toBe(true)
+    expect(within(card).getByTestId<HTMLButtonElement>('add-entry-category').disabled).toBe(true)
+    expect(within(card).getByTestId<HTMLButtonElement>('add-entry-description-toggle').disabled).toBe(true)
+    expect(within(card).getByTestId<HTMLButtonElement>('add-entry-date-toggle').disabled).toBe(true)
+    expect(within(card).getByTestId<HTMLButtonElement>('add-entry-save').disabled).toBe(true)
+    const chips = await within(card).findAllByTestId<HTMLButtonElement>('repeat-last-chip')
+    expect(chips.every((chip) => chip.disabled)).toBe(true)
+    for (const id of ['add-bar', 'add-bar-expense', 'add-bar-income']) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
+  })
+
+  it('read-only on the phone: the tabs, the totals and the feed stay usable', async () => {
+    installMatchMedia(false)
+    renderPage(familyValue({ readOnly: true }))
+
+    await screen.findByTestId('space-readonly-banner')
+    await screen.findByTestId('home-totals')
+    fireEvent.click(screen.getByTestId('add-card-tab-income'))
+
+    expect(screen.getByTestId('add-card-tab-income').getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByTestId('home-totals-month').textContent).toBe(money(23000))
+    expect(screen.getAllByTestId('home-feed-row').length).toBeGreaterThan(0)
+  })
+
+  it('a Family that is not read-only has the phone card enabled', async () => {
+    installMatchMedia(false)
+    renderPage(familyValue())
+
+    const card = await screen.findByTestId('add-card')
+    expect(within(card).getByTestId<HTMLInputElement>('add-entry-amount').disabled).toBe(false)
+    expect(within(card).getByTestId<HTMLButtonElement>('add-entry-currency-pill').disabled).toBe(false)
+    expect(within(card).getByTestId<HTMLButtonElement>('add-entry-date-toggle').disabled).toBe(false)
   })
 
   it('read-only: totals and the feed stay usable', async () => {

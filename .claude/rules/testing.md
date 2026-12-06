@@ -85,3 +85,14 @@ controls as plain `<button aria-pressed>` groups (as the Analytics page does).
   `await renderHome(...)` and before the action that triggers the refetch,
   or pass the implementation into the helper. For a mocked `Promise<void>`
   function, use `mockResolvedValue(undefined)`; a value fails tsc.
+
+## jsdom ignores `blur()` on a disabled field
+
+- Symptom: a test expects focus to leave a field after Save (e.g.
+  `document.activeElement` is `document.body`), but the field keeps focus.
+- Cause: jsdom's `blur()` returns early on an element that can't take focus,
+  and the form's fields are still `disabled` while a TanStack mutation's
+  `onSuccess` runs (`mutation.isPending` is still true then).
+- Do: re-enable the fields before blurring, for example by driving the lock
+  from local state that `onSuccess` clears inside `flushSync`, then call
+  `blur()`. See `AddEntryForm.tsx`.

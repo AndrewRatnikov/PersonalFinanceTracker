@@ -372,8 +372,6 @@ export const uk: LocalizedMessages = {
       title: 'Швидке додавання',
       noCategories: 'Категорій не знайдено. Спершу створіть категорії.',
     },
-    addExpense: 'Додати витрату',
-    addIncome: 'Додати дохід',
     addDescription: 'Додати опис',
     today: 'Сьогодні',
     yesterday: 'Вчора',
@@ -381,7 +379,6 @@ export const uk: LocalizedMessages = {
     spentThisMonth: 'Витрачено цього місяця',
     expenseTab: 'Витрата',
     incomeTab: 'Дохід',
-    closeSheet: 'Закрити',
     allTransactions: 'Усі операції',
     attention: {
       one: '{count} справа потребує уваги',

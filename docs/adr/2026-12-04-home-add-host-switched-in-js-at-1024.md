@@ -1,6 +1,6 @@
 # Home switches only its add host and its totals/feed variants in JS at 1024 px; everything else stays one tree
 
-- **Status:** Accepted
+- **Status:** Superseded by [2026-12-05-home-one-add-card-on-both-layouts](2026-12-05-home-one-add-card-on-both-layouts.md)
 - **Date:** 2026-12-04
 - **Source:** orchestrator run `run_20261204_193631` (Home: add first; PRD review finding settled by the product stage)
 - **Code:** `src/lib/useWideLayout.ts`, `src/routes/index.tsx`, `src/components/index/AddEntryBar.tsx`, `src/components/index/AddEntryCard.tsx`

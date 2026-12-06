@@ -5,14 +5,17 @@
 // CONTRACT_GAP: the exact day of an entry made "now" can be the previous local
 //   day when a run crosses midnight; the feed tests only count rows.
 //
-// The Home route (add-first layout). Environment:
-// - window.matchMedia is a fake: wide=true is desktop (card), wide=false phone
-//   (bar + sheet), wide=null no matchMedia at all (no add host).
-// - ResizeObserver and scrollIntoView are stubbed (Radix Popover, bar height).
+// The Home route (inline add card on both layouts). Environment:
+// - window.matchMedia is a fake: wide=true is desktop, wide=false phone (the
+//   same card with the phone fields; no bar, no sheet), wide=null no matchMedia
+//   at all (no add card).
+// - ResizeObserver and scrollIntoView are stubbed (Radix Popover).
 // - The banners are the real components behind AttentionRow; the three data
 //   readers (installHint, appSettings, backupReminder) are mocked.
 // - Link is a plain anchor.
 // Dates are built from the real clock, so the tests hold on any day.
+// "Focus inside the click" is read by a listener on the document while the
+// click is still being dispatched (before act() flushes effects).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -115,6 +118,15 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const FOOD = { id: 'c1', name: 'Food', icon: '🍔' }
 const SALARY = { id: 'ic1', name: 'Salary', icon: '💼' }
+
+const REMOVED_IDS = [
+  'add-bar',
+  'add-bar-expense',
+  'add-bar-income',
+  'add-sheet',
+  'add-sheet-title',
+  'add-sheet-close',
+]
 
 const SETTINGS = {
   autoLockMinutes: 15,
@@ -253,6 +265,22 @@ const money = (n: number) => formatMoney(n, 'UAH', 'en')
 const follows = (a: HTMLElement, b: HTMLElement) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
+// document.activeElement as seen by a listener on the document while the event
+// is still being dispatched: before act() flushes effects, so a focus() in an
+// effect or a timer is not seen.
+function activeElementDuringDispatch(type: string, fire: () => void): Element | null {
+  let seen = null as Element | null
+  const listener = () => {
+    seen = document.activeElement
+  }
+  document.addEventListener(type, listener, { once: true })
+  fire()
+  document.removeEventListener(type, listener)
+  return seen
+}
+
+const amountInput = () => screen.getByTestId<HTMLInputElement>('add-entry-amount')
+
 beforeEach(() => {
   vi.resetAllMocks()
   setLang('en', { persist: false })
@@ -328,29 +356,41 @@ describe('index route: vault phase', () => {
   })
 })
 
-describe('index route: the add host follows the 1024 px query', () => {
-  it('phone: the bar, no card', async () => {
+describe('index route: one add card on both layouts, following the 1024 px query', () => {
+  it('phone: the card with the phone fields, no bar, no sheet', async () => {
     await renderHome({ wide: false })
 
-    expect(screen.getByTestId('add-bar')).toBeTruthy()
-    expect(screen.queryByTestId('add-card')).toBeNull()
-    expect(screen.queryAllByTestId('add-entry-amount')).toHaveLength(0)
-    expect(screen.queryByTestId('add-sheet')).toBeNull()
+    expect(screen.getAllByTestId('add-card')).toHaveLength(1)
+    expect(screen.getAllByTestId('add-entry-amount')).toHaveLength(1)
+    expect(screen.getByTestId('add-entry-currency-pill')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-currency')).toBeNull()
+    expect(screen.getByTestId('add-entry-description-toggle')).toBeTruthy()
+    expect(screen.getByTestId('add-entry-date-toggle')).toBeTruthy()
+    for (const id of REMOVED_IDS) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
   })
 
-  it('desktop: the card, no bar', async () => {
+  it('desktop: the card with the desktop fields, no bar, no sheet', async () => {
     await renderHome({ wide: true })
 
-    expect(screen.getByTestId('add-card')).toBeTruthy()
-    expect(screen.queryByTestId('add-bar')).toBeNull()
+    expect(screen.getAllByTestId('add-card')).toHaveLength(1)
     expect(screen.getAllByTestId('add-entry-amount')).toHaveLength(1)
+    expect(screen.getByTestId('add-entry-currency')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-currency-pill')).toBeNull()
+    expect(screen.getByTestId('add-entry-description')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-date-toggle')).toBeNull()
+    for (const id of REMOVED_IDS) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
   })
 
-  it('without matchMedia neither host renders, and totals use the phone presentation', async () => {
+  it('without matchMedia there is no add card, and totals use the phone presentation', async () => {
     await renderHome({ wide: null, expenses: [expenseOf({ id: 'a' })] })
 
     expect(screen.queryByTestId('add-bar')).toBeNull()
     expect(screen.queryByTestId('add-card')).toBeNull()
+    expect(screen.queryByTestId('add-entry-amount')).toBeNull()
     expect(screen.getByTestId('home-totals').textContent).toContain(
       translate('en', 'dashboard.thisMonth'),
     )
@@ -363,7 +403,7 @@ describe('index route: the add host follows the 1024 px query', () => {
     expect(window.matchMedia).toHaveBeenCalledWith('(min-width: 1024px)')
   })
 
-  it('shows neither host while the data is loading, and marks the page busy', async () => {
+  it('shows no add card while the data is loading, and marks the page busy', async () => {
     installMatchMedia(false)
     vi.mocked(getAllCategories).mockReturnValue(new Promise(() => {}))
     setVaultPhase('unlocked')
@@ -377,7 +417,7 @@ describe('index route: the add host follows the 1024 px query', () => {
     expect(screen.queryByTestId('home-feed')).toBeNull()
   })
 
-  it('shows neither host in the error state', async () => {
+  it('shows no add card in the error state', async () => {
     installMatchMedia(false)
     vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom'))
     setVaultPhase('unlocked')
@@ -396,26 +436,31 @@ describe('index route: the add host follows the 1024 px query', () => {
     expect(getAllRecurring).toHaveBeenCalled()
   })
 
-  it('crossing 1024 px with a sheet open discards it; the desktop card starts empty', async () => {
+  it('crossing 1024 px remounts the card empty and never shows it twice', async () => {
     await renderHome({ wide: false })
-    fireEvent.click(screen.getByTestId('add-bar-expense'))
-    const amount = await screen.findByTestId<HTMLInputElement>('add-entry-amount')
-    fireEvent.change(amount, { target: { value: '77' } })
-    expect(amount.value).toBe('77')
+    const phoneCard = screen.getByTestId('add-card')
+    fireEvent.change(amountInput(), { target: { value: '77' } })
+    expect(amountInput().value).toBe('77')
 
     setWide(true)
 
-    await screen.findByTestId('add-card')
-    expect(screen.queryByTestId('add-bar')).toBeNull()
-    expect(screen.queryByTestId('add-sheet')).toBeNull()
-    expect(screen.getByTestId<HTMLInputElement>('add-entry-amount').value).toBe('')
+    await waitFor(() => expect(screen.queryByTestId('add-entry-currency-pill')).toBeNull())
+    expect(screen.getAllByTestId('add-card')).toHaveLength(1)
+    expect(screen.getByTestId('add-card')).not.toBe(phoneCard)
+    expect(screen.getByTestId('add-entry-currency')).toBeTruthy()
+    expect(amountInput().value).toBe('')
     expect(screen.getByTestId<HTMLInputElement>('add-entry-description').value).toBe('')
+    for (const id of REMOVED_IDS) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
 
+    fireEvent.change(amountInput(), { target: { value: '55' } })
     setWide(false)
 
-    await screen.findByTestId('add-bar')
-    expect(screen.queryByTestId('add-card')).toBeNull()
-    expect(screen.queryByTestId('add-sheet')).toBeNull()
+    await waitFor(() => expect(screen.queryByTestId('add-entry-currency')).toBeNull())
+    expect(screen.getAllByTestId('add-card')).toHaveLength(1)
+    expect(screen.getByTestId('add-entry-currency-pill')).toBeTruthy()
+    expect(amountInput().value).toBe('')
   })
 })
 
@@ -433,6 +478,7 @@ describe('index route: removed sections', () => {
     })
 
     for (const id of [
+      ...REMOVED_IDS,
       'dashboard-main',
       'dashboard-quick-add',
       'quick-add-space-cue',
@@ -489,28 +535,33 @@ describe('index route: layout', () => {
     expect(side).not.toContain('lg:col-start-1')
   })
 
-  it('desktop: the add card is the first grid child, in the first column, before the side column', async () => {
-    await renderHome({ wide: true })
+  it.each([
+    ['desktop', true],
+    ['phone', false],
+  ])('%s: the add card is the first grid child, in the first column, before the side column', async (_name, wide) => {
+    await renderHome({ wide })
 
     const grid = screen.getByTestId('dashboard-grid')
     const card = screen.getByTestId('add-card')
     const side = screen.getByTestId('dashboard-side')
     expect(card.parentElement).toBe(grid)
     expect(side.parentElement).toBe(grid)
+    expect(grid.children).toHaveLength(2)
     expect(grid.firstElementChild).toBe(card)
+    expect(grid.lastElementChild).toBe(side)
     expect(card.className).toContain('lg:col-start-1')
     expect(card.className).toContain('lg:row-start-1')
     expect(follows(card, side)).toBe(true)
   })
 
-  it('phone: the grid holds only the side column, and the bar is outside the page container', async () => {
+  it('phone: the card is inside the page container and no bar is anywhere', async () => {
     await renderHome({ wide: false })
 
-    const grid = screen.getByTestId('dashboard-grid')
-    expect(grid.children).toHaveLength(1)
-    expect(grid.firstElementChild).toBe(screen.getByTestId('dashboard-side'))
-    expect(screen.getByTestId('dashboard-page').contains(screen.getByTestId('add-bar'))).toBe(false)
-    expect(follows(screen.getByTestId('dashboard-page'), screen.getByTestId('add-bar'))).toBe(true)
+    const page = screen.getByTestId('dashboard-page')
+    expect(page.contains(screen.getByTestId('add-card'))).toBe(true)
+    for (const id of REMOVED_IDS) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
   })
 
   it('the side column keeps the phone order: attention row, totals, feed', async () => {
@@ -527,7 +578,16 @@ describe('index route: layout', () => {
     expect(screen.getAllByTestId('attention-row')).toHaveLength(1)
   })
 
-  it('phone: the page bottom padding is the measured bar height', async () => {
+  it('phone: the attention row sits right below the card', async () => {
+    vi.mocked(getAppSettings).mockResolvedValue({ ...SETTINGS, recoveryKeyConfirmed: false })
+    await renderHome({ wide: false, expenses: [expenseOf({ id: 'a' })] })
+    const row = await screen.findByTestId('attention-row')
+
+    expect(follows(screen.getByTestId('add-card'), row)).toBe(true)
+    expect(follows(row, screen.getByTestId('home-totals'))).toBe(true)
+  })
+
+  it.each([false, true])('has no bottom padding for a bar, whatever is measured (wide = %s)', async (wide) => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
@@ -535,15 +595,8 @@ describe('index route: layout', () => {
       return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({}) }
     })
 
-    await renderHome({ wide: false })
-
-    await waitFor(() => {
-      expect(screen.getByTestId('dashboard-page').style.paddingBottom).toBe('88px')
-    })
-  })
-
-  it('desktop: no bottom padding for a bar that is not there', async () => {
-    await renderHome({ wide: true })
+    await renderHome({ wide })
+    await settle()
 
     expect(screen.getByTestId('dashboard-page').style.paddingBottom).toBe('')
   })
@@ -713,13 +766,47 @@ describe('index route: the attention row', () => {
 })
 
 describe('index route: adding on the phone', () => {
-  it('the bar shows the chips and both buttons', async () => {
+  it('the card holds the tabs, the chips, Amount with the pill inside, Category, the description row, the Date row and Save, in that order', async () => {
     await renderHome({ wide: false, expenses: [expenseOf({ id: 'a' })] })
 
-    const bar = screen.getByTestId('add-bar')
-    expect(within(bar).getByTestId('repeat-last-row')).toBeTruthy()
-    expect(within(bar).getByTestId('add-bar-expense')).toBeTruthy()
-    expect(within(bar).getByTestId('add-bar-income')).toBeTruthy()
+    const card = screen.getByTestId('add-card')
+    const order = [
+      within(card).getByTestId('add-card-tab-expense'),
+      within(card).getByTestId('repeat-last-row'),
+      within(card).getByTestId('add-entry-amount'),
+      within(card).getByTestId('add-entry-currency-pill'),
+      within(card).getByTestId('add-entry-category'),
+      within(card).getByTestId('add-entry-description-toggle'),
+      within(card).getByTestId('add-entry-date-toggle'),
+      within(card).getByTestId('add-entry-save'),
+    ]
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(follows(order[i], order[i + 1]), `field ${i}`).toBe(true)
+    }
+    expect(within(card).getByTestId('add-card-tab-income')).toBeTruthy()
+    expect(within(card).queryByTestId('add-entry-currency')).toBeNull()
+    expect(amountInput().parentElement?.contains(screen.getByTestId('add-entry-currency-pill'))).toBe(
+      true,
+    )
+    expect(within(card).getByTestId('add-entry-save').textContent).toContain(
+      translate('en', 'dashboard.quickAdd.save'),
+    )
+  })
+
+  it('Amount is a number input with a decimal keyboard and is not focused on load', async () => {
+    await renderHome({ wide: false })
+
+    expect(amountInput().type).toBe('number')
+    expect(amountInput().getAttribute('inputmode')).toBe('decimal')
+    expect(document.activeElement).not.toBe(amountInput())
+  })
+
+  it('the pill names the main currency', async () => {
+    await renderHome({ wide: false })
+
+    expect(screen.getByTestId('add-entry-currency-pill').getAttribute('aria-label')).toBe(
+      'Currency: UAH',
+    )
   })
 
   it('a chip tap adds the expense with the drawer-free flow and a toast', async () => {
@@ -741,23 +828,26 @@ describe('index route: adding on the phone', () => {
     expect(screen.queryByTestId('expense-drawer')).toBeNull()
   })
 
-  it('"…" opens the sheet prefilled and adds nothing', async () => {
+  it('"…" fills the card, focuses Amount inside the click and adds nothing', async () => {
     await renderHome({
       wide: false,
       expenses: [expenseOf({ id: 'a', amount: 45, description: 'Dinner' })],
     })
+    const card = screen.getByTestId('add-card')
 
-    fireEvent.click(screen.getByTestId('repeat-last-more'))
+    const seen = activeElementDuringDispatch('click', () =>
+      fireEvent.click(screen.getByTestId('repeat-last-more')),
+    )
 
-    const sheet = await screen.findByTestId('add-sheet')
-    expect(within(sheet).getByTestId<HTMLInputElement>('add-entry-amount').value).toBe('45')
-    expect(within(sheet).getByTestId<HTMLInputElement>('add-entry-description').value).toBe('Dinner')
-    expect(within(sheet).getByTestId('add-entry-category').textContent).toContain('Food')
+    expect(seen).toBe(amountInput())
+    expect(within(card).getByTestId<HTMLInputElement>('add-entry-amount').value).toBe('45')
+    expect(within(card).getByTestId<HTMLInputElement>('add-entry-description').value).toBe('Dinner')
+    expect(within(card).getByTestId('add-entry-category').textContent).toContain('Food')
     expect(screen.queryByTestId('expense-drawer')).toBeNull()
     expect(addExpense).not.toHaveBeenCalled()
   })
 
-  it('Add expense opens the sheet; Save adds the expense, closes the sheet and refreshes the totals', async () => {
+  it('Save adds the expense, clears Amount, closes the keyboard and refreshes the totals', async () => {
     const store: Array<Expense> = []
     vi.mocked(addExpense).mockImplementation((input) => {
       const saved = expenseOf({
@@ -773,12 +863,11 @@ describe('index route: adding on the phone', () => {
     // renderHome resets the implementation, so install the store-backed one afterwards
     vi.mocked(getExpensesForRange).mockImplementation(() => Promise.resolve([...store]))
     expect(screen.getByTestId('home-totals-today').textContent).toBe(money(0))
+    const card = screen.getByTestId('add-card')
 
-    fireEvent.click(screen.getByTestId('add-bar-expense'))
-    const sheet = await screen.findByTestId('add-sheet')
-    expect(screen.getByTestId('add-sheet-title').textContent).toBe(translate('en', 'dashboard.addExpense'))
-    fireEvent.change(within(sheet).getByTestId('add-entry-amount'), { target: { value: '12' } })
-    fireEvent.click(within(sheet).getByTestId('add-entry-save'))
+    fireEvent.change(within(card).getByTestId('add-entry-amount'), { target: { value: '12' } })
+    act(() => amountInput().focus())
+    fireEvent.click(within(card).getByTestId('add-entry-save'))
 
     await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
     expect(vi.mocked(addExpense).mock.calls[0][0]).toMatchObject({
@@ -786,56 +875,67 @@ describe('index route: adding on the phone', () => {
       currency: 'UAH',
       categoryId: 'c1',
     })
-    await waitFor(() => expect(screen.queryByTestId('add-sheet')).toBeNull())
     await waitFor(() => {
       expect(screen.getByTestId('home-totals-today').textContent).toBe(money(12))
     })
     expect(screen.getAllByTestId('home-feed-row')).toHaveLength(1)
     expect(vi.mocked(toast.success).mock.calls[0][0]).toBe(translate('en', 'toasts.expenseSaved'))
+    expect(amountInput().value).toBe('')
+    expect(screen.getByTestId('add-card')).toBe(card)
+    expect(document.activeElement).not.toBe(amountInput())
   })
 
-  it('Add income opens the income sheet and saves through addIncome', async () => {
+  it('the Income tab saves through addIncome', async () => {
     vi.mocked(addIncome).mockResolvedValue(incomeOf({ id: 'new-i' }))
     await renderHome({ wide: false })
 
-    fireEvent.click(screen.getByTestId('add-bar-income'))
-    const sheet = await screen.findByTestId('add-sheet')
-    expect(screen.getByTestId('add-sheet-title').textContent).toBe(translate('en', 'dashboard.addIncome'))
-    fireEvent.change(within(sheet).getByTestId('add-entry-amount'), { target: { value: '5000' } })
-    fireEvent.click(within(sheet).getByTestId('add-entry-save'))
+    fireEvent.click(screen.getByTestId('add-card-tab-income'))
+    fireEvent.change(amountInput(), { target: { value: '5000' } })
+    fireEvent.click(screen.getByTestId('add-entry-save'))
 
     await waitFor(() => expect(addIncome).toHaveBeenCalledTimes(1))
     expect(vi.mocked(addIncome).mock.calls[0][0]).toMatchObject({ amount: 5000, categoryId: 'ic1' })
     expect(addExpense).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.queryByTestId('add-sheet')).toBeNull())
   })
 
-  it('the close button closes the sheet and adds nothing', async () => {
+  it('a currency picked in the pill is the one that is saved', async () => {
     await renderHome({ wide: false })
-    fireEvent.click(screen.getByTestId('add-bar-expense'))
-    await screen.findByTestId('add-sheet')
+    fireEvent.click(screen.getByTestId('add-entry-currency-pill'))
+    const usd = screen
+      .getAllByTestId('add-entry-currency-option')
+      .find((o) => o.getAttribute('data-value') === 'USD')
+    if (!usd) throw new Error('no USD option')
+    fireEvent.click(usd)
+    expect(screen.getByTestId('add-entry-currency-pill').getAttribute('aria-label')).toBe(
+      'Currency: USD',
+    )
+    fireEvent.change(amountInput(), { target: { value: '9' } })
 
-    fireEvent.click(screen.getByTestId('add-sheet-close'))
+    fireEvent.click(screen.getByTestId('add-entry-save'))
 
-    await waitFor(() => expect(screen.queryByTestId('add-sheet')).toBeNull())
-    expect(addExpense).not.toHaveBeenCalled()
+    await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(addExpense).mock.calls[0][0]).toMatchObject({ amount: 9, currency: 'USD' })
   })
 
-  it('the sheet is in no URL: the location stays the same', async () => {
+  it('opens no sheet and changes no URL', async () => {
     const before = window.location.href
     await renderHome({ wide: false })
 
-    fireEvent.click(screen.getByTestId('add-bar-expense'))
-    await screen.findByTestId('add-sheet')
+    fireEvent.click(screen.getByTestId('add-card-tab-income'))
+    fireEvent.click(screen.getByTestId('add-entry-description-toggle'))
 
     expect(window.location.href).toBe(before)
+    for (const id of REMOVED_IDS) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
   })
 
-  it('the bar buttons are enabled in a normal space', async () => {
+  it('Save is disabled until Amount is positive', async () => {
     await renderHome({ wide: false })
 
-    expect(screen.getByTestId<HTMLButtonElement>('add-bar-expense').disabled).toBe(false)
-    expect(screen.getByTestId<HTMLButtonElement>('add-bar-income').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('add-entry-save').disabled).toBe(true)
+    fireEvent.change(amountInput(), { target: { value: '5' } })
+    expect(screen.getByTestId<HTMLButtonElement>('add-entry-save').disabled).toBe(false)
   })
 })
 
@@ -878,15 +978,35 @@ describe('index route: repeat-last row', () => {
     expect(screen.queryByTestId('repeat-last-row')).toBeNull()
   })
 
-  it('desktop: the chips sit in the add card, not in a bar', async () => {
-    await renderHome({ wide: true, expenses: [expenseOf({ id: 'a' })] })
+  it.each([false, true])('the chips sit in the add card, not in a bar (wide = %s)', async (wide) => {
+    await renderHome({ wide, expenses: [expenseOf({ id: 'a' })] })
 
     expect(within(screen.getByTestId('add-card')).getByTestId('repeat-last-row')).toBeTruthy()
     expect(screen.queryByTestId('add-bar')).toBeNull()
   })
 })
 
+describe('index route: no categories', () => {
+  it.each([false, true])('shows the no-categories text in the card, with the tabs (wide = %s)', async (wide) => {
+    await renderHome({ wide, categories: [] })
+
+    const card = screen.getByTestId('add-card')
+    expect(within(card).getByTestId('add-entry-no-categories')).toBeTruthy()
+    expect(within(card).getByTestId('add-card-tab-expense')).toBeTruthy()
+    expect(within(card).getByTestId('add-card-tab-income')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-amount')).toBeNull()
+  })
+})
+
 describe('index route: adding on the desktop', () => {
+  it('does not focus Amount on load and shows no pill', async () => {
+    await renderHome({ wide: true })
+
+    expect(document.activeElement).not.toBe(amountInput())
+    expect(screen.queryByTestId('add-entry-currency-pill')).toBeNull()
+    expect(screen.getByTestId('add-entry-currency')).toBeTruthy()
+  })
+
   it('saves from the card, clears Amount and keeps the card open', async () => {
     vi.mocked(addExpense).mockImplementation((input) =>
       Promise.resolve({ ...input, id: 'new1', createdAt: new Date().toISOString() }),
@@ -906,7 +1026,7 @@ describe('index route: adding on the desktop', () => {
     expect(screen.queryByTestId('add-sheet')).toBeNull()
   })
 
-  it('a chip "…" fills the card form', async () => {
+  it('a chip "…" fills the card form and moves no focus', async () => {
     await renderHome({
       wide: true,
       expenses: [expenseOf({ id: 'a', amount: 45, description: 'Dinner' })],
@@ -914,8 +1034,9 @@ describe('index route: adding on the desktop', () => {
 
     fireEvent.click(screen.getByTestId('repeat-last-more'))
 
-    expect(screen.getByTestId<HTMLInputElement>('add-entry-amount').value).toBe('45')
+    expect(amountInput().value).toBe('45')
     expect(screen.getByTestId<HTMLInputElement>('add-entry-description').value).toBe('Dinner')
+    expect(document.activeElement).not.toBe(amountInput())
     expect(screen.queryByTestId('add-sheet')).toBeNull()
     expect(addExpense).not.toHaveBeenCalled()
   })

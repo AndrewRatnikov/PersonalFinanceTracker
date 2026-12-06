@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -14,6 +15,7 @@ import { errorMessage, validationMessage } from '@/i18n/errors'
 import { formatAmount, formatNumericDate } from '@/i18n/format'
 import { currencyForCategory } from '@/lib/categoryCurrency'
 import { createdAtForDate } from '@/lib/expenseDraft'
+import { useScrollAboveKeyboard } from '@/lib/keyboardScroll'
 import { createExpenseSchema, createIncomeSchema } from '@/lib/schemas'
 import { useSpaceDb } from '@/lib/spaces/react'
 import { useSpaceSwitch } from '@/lib/spaces/switcher'
@@ -23,12 +25,16 @@ import { Label } from '@/components/ui/label'
 import { CurrencyPicker } from '@/components/CurrencyPicker'
 import { DescriptionSuggestInput } from '@/components/DescriptionSuggestInput'
 import { CategoryListbox } from '@/components/index/CategoryListbox'
+import { CurrencyPill } from '@/components/index/CurrencyPill'
 
 export type EntryKind = 'expense' | 'income'
 
+/** Which fields the Home add card shows: below 1024 px or from 1024 px. */
+export type AddEntryLayout = 'phone' | 'desktop'
+
 interface AddEntryFormProps {
   kind: EntryKind
-  variant: 'sheet' | 'card'
+  variant: AddEntryLayout
   /** Expense or income categories, matching `kind`. */
   categories: Array<Category>
   mainCurrency: Currency
@@ -38,7 +44,7 @@ interface AddEntryFormProps {
   initial?: ExpenseDrawerInitial
   /** After a successful save. */
   onSaved?: () => void
-  /** The card focuses Amount on request. */
+  /** The card focuses Amount inside a user gesture. */
   amountRef?: React.Ref<HTMLInputElement>
 }
 
@@ -61,9 +67,13 @@ function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
   else if (ref) ref.current = value
 }
 
-// The Home add form, for both kinds and both hosts: the phone bottom sheet
-// (collapsed description and date rows, dated by the picked day) and the
-// desktop card (description always shown, dated at save time).
+// The Home add form inside AddEntryCard, for both kinds and both layouts: the
+// phone (currency pill inside Amount, collapsed description and date rows,
+// dated by the picked day) and the desktop (CurrencyPicker row, description
+// always shown, dated at save time). Nothing is focused on mount: a focus that
+// must raise the phone keyboard runs inside the user's own event handler. On
+// the phone the focused Amount or Description is kept above the keyboard
+// together with Save (useScrollAboveKeyboard).
 export function AddEntryForm({
   kind,
   variant,
@@ -79,7 +89,7 @@ export function AddEntryForm({
   const db = useSpaceDb()
   const { isFamily, family, readOnly } = useSpaceSwitch()
   const ids = useId()
-  const isSheet = variant === 'sheet'
+  const isPhone = variant === 'phone'
 
   const [amount, setAmount] = useState(initial?.amount ?? '')
   const [categoryState, setCategoryId] = useState(
@@ -101,14 +111,19 @@ export function AddEntryForm({
   )
   const [description, setDescription] = useState(initial?.description ?? '')
   const [descriptionOpen, setDescriptionOpen] = useState(
-    !isSheet || Boolean(initial?.description),
+    !isPhone || Boolean(initial?.description),
   )
-  const [focusDescription, setFocusDescription] = useState(false)
   const today = dayjs().format('YYYY-MM-DD')
   const [date, setDate] = useState(today)
   const [dateOpen, setDateOpen] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const descriptionRef = useRef<HTMLInputElement>(null)
+  const amountInputRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  const saveRef = useRef<HTMLButtonElement>(null)
+  // The Amount or Description input while it has focus (phone keyboard scroll).
+  const [focusedField, setFocusedField] = useState<HTMLElement | null>(null)
+  useScrollAboveKeyboard(isPhone ? focusedField : null, saveRef)
 
   // Kind change on the same instance (card tabs): the amount stays, the
   // category starts over from the new list, a suggested currency goes.
@@ -130,13 +145,7 @@ export function AddEntryForm({
     suggestedCurrency ??
     currencyForCategory(selectedCategory, mainCurrency)
 
-  useEffect(() => {
-    if (focusDescription) {
-      descriptionRef.current?.focus()
-      setFocusDescription(false)
-    }
-  }, [focusDescription])
-
+  const [submitting, setSubmitting] = useState(false)
   const mutation = useMutation({
     mutationFn: ({ kind: k, data }: SaveInput) =>
       k === 'expense' ? db.addExpense(data) : db.addIncome(data),
@@ -149,22 +158,38 @@ export function AddEntryForm({
         toast.success(t('toasts.incomeSaved'))
       }
       void queryClient.invalidateQueries({ queryKey: ['analytics'] })
-      setErrors({})
-      if (!isSheet) {
+      // Kind, category, a tapped currency and the date stay for the next
+      // entry; a currency that only came from a suggestion goes with the
+      // cleared description. Rendered at once so the fields are enabled
+      // again before the blur below (a disabled field can't be blurred).
+      flushSync(() => {
+        setSubmitting(false)
+        setErrors({})
         setAmount('')
         setDescription('')
+        setSuggestedCurrency(null)
+        if (isPhone) setDescriptionOpen(false)
+      })
+      if (isPhone) {
+        // Close the on-screen keyboard: blur the focused field of this form.
+        const active = document.activeElement
+        if (active instanceof HTMLElement && formRef.current?.contains(active)) {
+          active.blur()
+        }
       }
       onSaved?.()
     },
     onError: (error: unknown, { kind: k }) => {
+      setSubmitting(false)
       if (k === 'expense') toast.error(t('toasts.expenseSaveFailed'))
       else
         toast.error(t('toasts.incomeSaveFailed', { error: errorMessage(error) }))
     },
   })
 
-  const dateInvalid = isSheet && (date === '' || date > today)
+  const dateInvalid = isPhone && (date === '' || date > today)
   const canSave =
+    !submitting &&
     !mutation.isPending &&
     Number(amount) > 0 &&
     categoryId !== '' &&
@@ -196,10 +221,11 @@ export function AddEntryForm({
     }
     const data: SaveInput['data'] = { ...result.data }
     if (data.description === undefined) delete data.description
-    // The sheet dates an earlier day at the current time of day; today (and
-    // every card entry) is stamped by the store at save time.
-    const createdAt = isSheet ? createdAtForDate(date, today) : undefined
+    // The phone dates an earlier day at the current time of day; today (and
+    // every desktop entry) is stamped by the store at save time.
+    const createdAt = isPhone ? createdAtForDate(date, today) : undefined
     if (createdAt !== undefined) data.createdAt = createdAt
+    setSubmitting(true)
     mutation.mutate({ kind, data })
   }
 
@@ -259,12 +285,32 @@ export function AddEntryForm({
   const categoryLabelId = `${ids}-category-label`
   const descriptionId = `${ids}-description`
   const dateId = `${ids}-date`
-  const busy = mutation.isPending
+  // Our own flag, not mutation.isPending: it clears in the same render as
+  // the reset after a save, so the fields are enabled before the blur.
+  const busy = submitting
+  const locked = busy || readOnly
+
+  const handleFocus = (e: React.FocusEvent<HTMLFormElement>) => {
+    // The focused element inside the form (React types it as the form).
+    const target: EventTarget = e.target
+    const fields = [amountInputRef.current, descriptionRef.current]
+    setFocusedField(fields.find((el) => el !== null && el === target) ?? null)
+  }
+
+  const handleBlur = (e: React.FocusEvent<HTMLFormElement>) => {
+    const next = e.relatedTarget
+    if (!(next instanceof Node) || !formRef.current?.contains(next)) {
+      setFocusedField(null)
+    }
+  }
 
   return (
     <form
+      ref={formRef}
       data-testid="add-entry-form"
       onSubmit={handleSubmit}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
       className="flex flex-col gap-4"
     >
       {cue}
@@ -275,13 +321,19 @@ export function AddEntryForm({
         </Label>
         <div
           className={cn(
-            'flex h-12 items-center overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring',
+            'flex h-12 items-center rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring',
+            // The phone's currency list opens below the pill and must not be
+            // clipped by the frame.
+            isPhone ? 'relative' : 'overflow-hidden',
             errors.amount ? 'border-destructive' : 'border-input',
           )}
         >
           <input
             id={amountId}
-            ref={(el) => assignRef(amountRef, el)}
+            ref={(el) => {
+              amountInputRef.current = el
+              assignRef(amountRef, el)
+            }}
             data-testid="add-entry-amount"
             type="number"
             inputMode="decimal"
@@ -290,22 +342,31 @@ export function AddEntryForm({
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder={formatAmount(0)}
-            autoFocus={isSheet}
-            disabled={busy}
-            className="h-full flex-1 bg-transparent px-3 text-2xl font-bold outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            disabled={locked}
+            className="h-full min-w-0 flex-1 bg-transparent px-3 text-2xl font-bold outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
+          {isPhone && (
+            <CurrencyPill
+              testIdPrefix="add-entry"
+              value={currency}
+              onChange={setChosenCurrency}
+              disabled={locked}
+            />
+          )}
         </div>
         {errors.amount && (
           <p className="text-xs text-destructive">
             {validationMessage(errors.amount)}
           </p>
         )}
-        <CurrencyPicker
-          testIdPrefix="add-entry"
-          value={currency}
-          onChange={setChosenCurrency}
-          disabled={busy}
-        />
+        {!isPhone && (
+          <CurrencyPicker
+            testIdPrefix="add-entry"
+            value={currency}
+            onChange={setChosenCurrency}
+            disabled={locked}
+          />
+        )}
       </div>
 
       <div className="space-y-2">
@@ -318,7 +379,7 @@ export function AddEntryForm({
           value={categoryId}
           onChange={handleCategoryChange}
           aria-labelledby={categoryLabelId}
-          disabled={busy}
+          disabled={locked}
         />
         {errors.categoryId && (
           <p className="text-xs text-destructive">
@@ -345,7 +406,7 @@ export function AddEntryForm({
             onPick={handlePick}
             placeholder={t('dashboard.quickAdd.descriptionPlaceholder')}
             maxLength={120}
-            disabled={busy}
+            disabled={locked}
             inputRef={descriptionRef}
           />
         </div>
@@ -353,26 +414,30 @@ export function AddEntryForm({
         <button
           type="button"
           data-testid="add-entry-description-toggle"
+          disabled={locked}
           onClick={() => {
-            setDescriptionOpen(true)
-            setFocusDescription(true)
+            // Mount the input first, then focus it inside this tap: iOS only
+            // raises the keyboard for a focus() during a user gesture.
+            flushSync(() => setDescriptionOpen(true))
+            descriptionRef.current?.focus()
           }}
-          className="flex min-h-11 w-full items-center gap-2 rounded-md border border-dashed border-input px-3 text-left text-sm text-muted-foreground hover:bg-accent"
+          className="flex min-h-11 w-full items-center gap-2 rounded-md border border-dashed border-input px-3 text-left text-sm text-muted-foreground hover:bg-accent disabled:opacity-50"
         >
           <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t('dashboard.addDescription')}</span>
         </button>
       )}
 
-      {isSheet && (
+      {isPhone && (
         <div className="space-y-2">
           <button
             type="button"
             data-testid="add-entry-date-toggle"
+            disabled={locked}
             aria-expanded={dateOpen}
             aria-controls={dateOpen ? dateId : undefined}
             onClick={() => setDateOpen((open) => !open)}
-            className="flex min-h-11 w-full items-center gap-2 rounded-md border border-input px-3 text-left text-sm hover:bg-accent"
+            className="flex min-h-11 w-full items-center gap-2 rounded-md border border-input px-3 text-left text-sm hover:bg-accent disabled:opacity-50"
           >
             <CalendarDays
               className="h-4 w-4 shrink-0 text-muted-foreground"
@@ -396,7 +461,7 @@ export function AddEntryForm({
               onChange={(e) => setDate(e.target.value)}
               aria-label={t('common.date')}
               aria-invalid={dateInvalid || undefined}
-              disabled={busy}
+              disabled={locked}
               className={cn(
                 // 16 px on phones: iOS zooms the page into a smaller field.
                 'h-11 w-full rounded-md border bg-background px-3 text-base sm:text-sm',
@@ -408,6 +473,7 @@ export function AddEntryForm({
       )}
 
       <Button
+        ref={saveRef}
         type="submit"
         data-testid="add-entry-save"
         disabled={!canSave}

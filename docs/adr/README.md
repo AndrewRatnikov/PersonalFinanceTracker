@@ -34,7 +34,7 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-11-01](2026-11-01-one-page-width-shared-with-the-header.md) | One page width shared with the header | Accepted |
 | [2026-11-01](2026-11-01-desktop-layouts-keep-dom-order-lg-grid-placement.md) | Desktop layouts keep the phone DOM order and place cells with lg-only grid classes | Accepted |
 | [2026-11-20](2026-11-20-localdb-split-into-db-modules-behind-barrel.md) | localDb.ts is split into layered `src/lib/db/` modules behind an unchanged barrel that db files never import | Accepted |
-| [2026-12-04](2026-12-04-home-add-host-switched-in-js-at-1024.md) | Home switches only its add host and its totals/feed variants in JS at 1024 px; everything else stays one tree | Accepted |
+| [2026-12-04](2026-12-04-home-add-host-switched-in-js-at-1024.md) | Home switches only its add host and its totals/feed variants in JS at 1024 px; everything else stays one tree | Superseded by [2026-12-05](2026-12-05-home-one-add-card-on-both-layouts.md) |
 | [2026-12-04](2026-12-04-home-hero-and-budget-card-replaced-by-totals-and-attention.md) | Home drops the summary hero and budget card; it shows Today and This month, and budgets surface only as attention items | Accepted |
 | [2026-12-04](2026-12-04-home-add-sheet-closes-on-back-via-same-url-history-entry.md) | Home adds through its own local sheet; system back closes it through a same-URL history entry | Accepted |
 | [2026-12-04](2026-12-04-attention-row-decides-message-visibility.md) | The attention row decides each message's visibility; banners only report onHide | Accepted |
@@ -42,6 +42,10 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-12-05](2026-12-05-analytics-period-lives-in-from-to-url-params.md) | The Analytics period lives only in `from` / `to`; This month is the param-less default | Accepted |
 | [2026-12-05](2026-12-05-transactions-url-filter-separate-from-category-dropdown.md) | `/transactions` gets a `from` / `to` / `category` URL filter that stays separate from the category dropdown | Accepted |
 | [2026-12-05](2026-12-05-pace-chart-compares-against-whole-previous-unit.md) | The pace chart compares against the whole previous unit; change percentages use the cut previous period | Accepted |
+| [2026-12-05](2026-12-05-home-one-add-card-on-both-layouts.md) | Home has one add host, AddEntryCard, on both layouts; only its fields switch | Accepted |
+| [2026-12-05](2026-12-05-home-has-no-add-sheet-no-back-to-close.md) | Home has no add sheet, so back-to-close no longer applies there | Accepted |
+| [2026-12-05](2026-12-05-phone-keyboard-focus-inside-the-user-gesture.md) | Focus that must raise the phone keyboard runs inside the user's own event handler | Accepted |
+| [2026-12-05](2026-12-05-keyboard-scroll-from-visualviewport-and-pure-delta.md) | The focused field and Save are kept above the keyboard with visualViewport and a computed window scroll | Accepted |
 
 ## Where else decisions live
 

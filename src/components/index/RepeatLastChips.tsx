@@ -19,11 +19,16 @@ export const LONG_PRESS_MS = 500
 
 const UNDO_MS = 5000
 
+/** What asked for the prefill: the "…" button or a long press on the chip. */
+export type CustomizeSource = 'more' | 'longPress'
+
 interface RepeatLastChipsProps {
   expenses: ReadonlyArray<Expense>
   categories: Array<Category>
-  /** Opens the expense drawer prefilled with the candidate. */
-  onCustomize: (initial: ExpenseDrawerInitial) => void
+  /** Prefills the add form with the candidate. */
+  onCustomize: (initial: ExpenseDrawerInitial, source: CustomizeSource) => void
+  /** pointerup ending a press whose long-press fill already fired. */
+  onLongPressEnd?: () => void
 }
 
 function initialFor(c: RepeatCandidate): ExpenseDrawerInitial {
@@ -36,13 +41,16 @@ function initialFor(c: RepeatCandidate): ExpenseDrawerInitial {
   return initial
 }
 
-// Up to 3 one-tap chips for the most recent distinct expenses (dashboard,
-// above Quick Add). A tap adds the expense today with a 5 s Undo; a long press
-// or the "…" button opens the drawer prefilled instead.
+// Up to 3 one-tap chips for the most recent distinct expenses (Home, at the
+// top of the add card). A tap adds the expense today with a 5 s Undo; a long
+// press or the "…" button prefills the add form instead. The long-press fill
+// runs on a timer, so a host that wants to focus a field after it does so in
+// `onLongPressEnd` (the pointerup is a user gesture; the timer is not).
 export function RepeatLastChips({
   expenses,
   categories,
   onCustomize,
+  onLongPressEnd,
 }: RepeatLastChipsProps) {
   const queryClient = useQueryClient()
   const db = useSpaceDb()
@@ -120,7 +128,7 @@ export function RepeatLastChips({
     pressTimer.current = setTimeout(() => {
       pressTimer.current = null
       longPressed.current = true
-      onCustomize(initialFor(candidate))
+      onCustomize(initialFor(candidate), 'longPress')
     }, LONG_PRESS_MS)
   }
 
@@ -150,7 +158,10 @@ export function RepeatLastChips({
               void add(candidate, category)
             }}
             onPointerDown={() => startPress(candidate)}
-            onPointerUp={clearPress}
+            onPointerUp={() => {
+              if (longPressed.current) onLongPressEnd?.()
+              clearPress()
+            }}
             onPointerLeave={clearPress}
             onPointerCancel={clearPress}
             onContextMenu={(e) => e.preventDefault()}
@@ -165,7 +176,7 @@ export function RepeatLastChips({
               item: repeatLastText(candidate, category),
             })}
             disabled={readOnly}
-            onClick={() => onCustomize(initialFor(candidate))}
+            onClick={() => onCustomize(initialFor(candidate), 'more')}
             className="min-h-11 min-w-11 border-l border-border px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50 sm:min-h-9 sm:min-w-9"
           >
             …

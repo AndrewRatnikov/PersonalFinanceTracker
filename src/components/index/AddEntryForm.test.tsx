@@ -3,6 +3,9 @@
 //   that toast.error was called and that nothing else happened.
 // CONTRACT_GAP: whether `add-entry-form` is still rendered in the no-categories
 //   state is not specified; it is not asserted.
+// CONTRACT_GAP: whether the Date row stays collapsed or open after a save is not
+//   specified (only that the date stays); it is asserted through the createdAt of
+//   the next save, not through the DOM.
 //
 // AddEntryForm writes through useSpaceDb() at call time, so '@/lib/localDb' is
 // mocked (personal = the module's own addExpense / addIncome, Family =
@@ -10,6 +13,15 @@
 // missing ResizeObserver and scrollIntoView are stubbed. The Link of the income
 // no-categories state is a plain anchor. The date tests fake only Date, so
 // React Query and Radix timers keep working.
+//
+// Variants are 'phone' (collapsed description, Date row, currency pill inside
+// the Amount frame) and 'desktop' (description always open, CurrencyPicker row,
+// no Date row). The currency helpers below read the pill on the phone and the
+// CurrencyPicker buttons on the desktop, so the shared behaviour (category
+// default, suggestion, prefill) is tested on both with the same assertions.
+// "Focus inside the tap" is checked with a listener on the document that reads
+// document.activeElement while the click is still being dispatched (before the
+// act() scope of fireEvent flushes any effect).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -97,7 +109,7 @@ function baseProps(overrides: Partial<FormProps> = {}): FormProps {
   const kind = overrides.kind ?? 'expense'
   return {
     kind,
-    variant: 'sheet',
+    variant: 'phone',
     categories: kind === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES,
     mainCurrency: 'UAH',
     entries: [],
@@ -114,12 +126,12 @@ function renderForm(
   })
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   const onSaved = vi.fn()
-  const tree = (props: FormProps) => {
+  const tree = (props: FormProps, nextSpace = space) => {
     const form = <AddEntryForm onSaved={onSaved} {...props} />
     return (
       <QueryClientProvider client={client}>
-        {space ? (
-          <SpaceSwitchProvider value={{ switchTo, ...space }}>{form}</SpaceSwitchProvider>
+        {nextSpace ? (
+          <SpaceSwitchProvider value={{ switchTo, ...nextSpace }}>{form}</SpaceSwitchProvider>
         ) : (
           form
         )}
@@ -131,7 +143,8 @@ function renderForm(
     client,
     invalidate,
     onSaved,
-    rerenderWith: (next: Partial<FormProps>) => view.rerender(tree(baseProps(next))),
+    rerenderWith: (next: Partial<FormProps>, nextSpace?: Partial<ActiveSpaceState>) =>
+      view.rerender(tree(baseProps(next), nextSpace ?? space)),
   }
 }
 
@@ -139,9 +152,35 @@ const amountInput = () => screen.getByTestId<HTMLInputElement>('add-entry-amount
 const descriptionInput = () => screen.getByTestId<HTMLInputElement>('add-entry-description')
 const dateInput = () => screen.getByTestId<HTMLInputElement>('add-entry-date')
 const saveButton = () => screen.getByTestId<HTMLButtonElement>('add-entry-save')
-const categoryTrigger = () => screen.getByTestId('add-entry-category')
-const isPressed = (code: Currency) =>
-  screen.getByTestId(CURRENCY_BUTTONS[code]).getAttribute('aria-pressed') === 'true'
+const categoryTrigger = () => screen.getByTestId<HTMLButtonElement>('add-entry-category')
+const descriptionToggle = () =>
+  screen.getByTestId<HTMLButtonElement>('add-entry-description-toggle')
+const dateToggle = () => screen.getByTestId<HTMLButtonElement>('add-entry-date-toggle')
+const pill = () => screen.getByTestId<HTMLButtonElement>('add-entry-currency-pill')
+
+// The currency the form shows: the pill's name on the phone, the pressed
+// CurrencyPicker button on the desktop.
+function isPressed(code: Currency) {
+  const phonePill = screen.queryByTestId('add-entry-currency-pill')
+  if (phonePill) return phonePill.getAttribute('aria-label') === `Currency: ${code}`
+  return screen.getByTestId(CURRENCY_BUTTONS[code]).getAttribute('aria-pressed') === 'true'
+}
+
+// A tap on a currency: through the pill and its list on the phone, through the
+// CurrencyPicker button on the desktop.
+function chooseCurrency(code: Currency) {
+  const phonePill = screen.queryByTestId('add-entry-currency-pill')
+  if (!phonePill) {
+    fireEvent.click(screen.getByTestId(CURRENCY_BUTTONS[code]))
+    return
+  }
+  fireEvent.click(phonePill)
+  const option = screen
+    .getAllByTestId('add-entry-currency-option')
+    .find((o) => o.getAttribute('data-value') === code)
+  if (!option) throw new Error(`no currency option ${code}`)
+  fireEvent.click(option)
+}
 
 function typeAmount(value: string) {
   fireEvent.change(amountInput(), { target: { value } })
@@ -160,6 +199,20 @@ const flush = () => act(async () => {})
 
 function follows(a: HTMLElement, b: HTMLElement) {
   return Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
+
+// document.activeElement as seen by a listener on the document while the event
+// is still being dispatched: before React's act() scope flushes effects, so a
+// focus() that happens in an effect or a timer is not seen.
+function activeElementDuringDispatch(type: string, fire: () => void): Element | null {
+  let seen = null as Element | null
+  const listener = () => {
+    seen = document.activeElement
+  }
+  document.addEventListener(type, listener, { once: true })
+  fire()
+  document.removeEventListener(type, listener)
+  return seen
 }
 
 class FakeResizeObserver {
@@ -192,11 +245,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('AddEntryForm: sheet fields', () => {
+describe('AddEntryForm: phone fields', () => {
   it('starts with an empty number Amount, the first category, the main currency and Save disabled', () => {
     renderForm()
 
     expect(amountInput().type).toBe('number')
+    expect(amountInput().getAttribute('inputmode')).toBe('decimal')
     expect(amountInput().value).toBe('')
     expect(categoryTrigger().textContent).toContain('Food')
     expect(isPressed('UAH')).toBe(true)
@@ -205,25 +259,37 @@ describe('AddEntryForm: sheet fields', () => {
     expect(screen.getByTestId('add-entry-form').tagName).toBe('FORM')
   })
 
-  it('focuses Amount in the sheet', () => {
+  it('does not focus anything on mount', () => {
     renderForm()
 
-    expect(document.activeElement).toBe(amountInput())
+    expect(document.activeElement).not.toBe(amountInput())
+    expect(document.activeElement).toBe(document.body)
   })
 
-  it('has the fields in order: Amount, currency, category, description row, date row, Save', () => {
+  it('has the fields in order: Amount, currency pill, category, description row, date row, Save', () => {
     renderForm()
 
     const order = [
       amountInput(),
-      screen.getByTestId('add-entry-currency'),
+      pill(),
       categoryTrigger(),
-      screen.getByTestId('add-entry-description-toggle'),
-      screen.getByTestId('add-entry-date-toggle'),
+      descriptionToggle(),
+      dateToggle(),
       saveButton(),
     ]
     for (let i = 0; i < order.length - 1; i++) {
       expect(follows(order[i], order[i + 1]), `field ${i}`).toBe(true)
+    }
+  })
+
+  it('puts the currency pill inside the Amount frame and renders no CurrencyPicker row', () => {
+    renderForm()
+
+    const frame = amountInput().parentElement
+    expect(frame?.contains(pill())).toBe(true)
+    expect(screen.queryByTestId('add-entry-currency')).toBeNull()
+    for (const id of Object.values(CURRENCY_BUTTONS)) {
+      expect(screen.queryByTestId(id), id).toBeNull()
     }
   })
 
@@ -242,12 +308,8 @@ describe('AddEntryForm: sheet fields', () => {
 
     expect(screen.queryByTestId('add-entry-description')).toBeNull()
     expect(screen.queryByTestId('add-entry-date')).toBeNull()
-    expect(screen.getByTestId('add-entry-description-toggle').textContent).toContain(
-      translate('en', 'dashboard.addDescription'),
-    )
-    expect(screen.getByTestId('add-entry-date-toggle').textContent).toContain(
-      translate('en', 'common.date'),
-    )
+    expect(descriptionToggle().textContent).toContain(translate('en', 'dashboard.addDescription'))
+    expect(dateToggle().textContent).toContain(translate('en', 'common.date'))
   })
 
   it('shows today as numbers in the collapsed Date row', () => {
@@ -273,7 +335,7 @@ describe('AddEntryForm: sheet fields', () => {
   it('tapping the description row reveals a focused description input for good', () => {
     renderForm()
 
-    fireEvent.click(screen.getByTestId('add-entry-description-toggle'))
+    fireEvent.click(descriptionToggle())
 
     expect(screen.queryByTestId('add-entry-description-toggle')).toBeNull()
     expect(document.activeElement).toBe(descriptionInput())
@@ -282,10 +344,19 @@ describe('AddEntryForm: sheet fields', () => {
     expect(descriptionInput().maxLength).toBe(120)
   })
 
+  it('focuses the description input inside the tap itself, not in an effect or a timer', () => {
+    renderForm()
+    const toggle = descriptionToggle()
+
+    const seen = activeElementDuringDispatch('click', () => fireEvent.click(toggle))
+
+    expect(seen).toBe(descriptionInput())
+  })
+
   it('tapping the date row reveals a date input capped at today', () => {
     renderForm()
 
-    fireEvent.click(screen.getByTestId('add-entry-date-toggle'))
+    fireEvent.click(dateToggle())
 
     const today = dayjs().format('YYYY-MM-DD')
     expect(dateInput().type).toBe('date')
@@ -295,8 +366,8 @@ describe('AddEntryForm: sheet fields', () => {
 
   it('the description and date rows start collapsed again for a new instance', () => {
     renderForm()
-    fireEvent.click(screen.getByTestId('add-entry-description-toggle'))
-    fireEvent.click(screen.getByTestId('add-entry-date-toggle'))
+    fireEvent.click(descriptionToggle())
+    fireEvent.click(dateToggle())
     expect(screen.getByTestId('add-entry-description')).toBeTruthy()
     cleanup()
 
@@ -307,9 +378,9 @@ describe('AddEntryForm: sheet fields', () => {
   })
 })
 
-describe('AddEntryForm: card fields', () => {
+describe('AddEntryForm: desktop fields', () => {
   it('shows the description always and has no date row', () => {
-    renderForm({ variant: 'card' })
+    renderForm({ variant: 'desktop' })
 
     expect(descriptionInput()).toBeTruthy()
     expect(screen.queryByTestId('add-entry-description-toggle')).toBeNull()
@@ -318,21 +389,121 @@ describe('AddEntryForm: card fields', () => {
     expect(screen.queryByTestId('add-entry-date')).toBeNull()
   })
 
-  it('still has the amount, currency, category and Save', () => {
-    renderForm({ variant: 'card' })
+  it('still has the amount, the CurrencyPicker row, category and Save, and no pill', () => {
+    renderForm({ variant: 'desktop' })
 
     expect(amountInput()).toBeTruthy()
     expect(screen.getByTestId('add-entry-currency')).toBeTruthy()
+    expect(screen.queryByTestId('add-entry-currency-pill')).toBeNull()
     expect(categoryTrigger().textContent).toContain('Food')
     expect(saveButton().disabled).toBe(true)
+  })
+
+  it('does not focus anything on mount', () => {
+    renderForm({ variant: 'desktop' })
+
+    expect(document.activeElement).not.toBe(amountInput())
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('hands the Amount input to amountRef', () => {
     const ref = { current: null as HTMLInputElement | null }
 
-    renderForm({ variant: 'card', amountRef: ref })
+    renderForm({ variant: 'desktop', amountRef: ref })
 
     expect(ref.current).toBe(amountInput())
+  })
+
+  it('hands the Amount input to amountRef on the phone too', () => {
+    const ref = { current: null as HTMLInputElement | null }
+
+    renderForm({ amountRef: ref })
+
+    expect(ref.current).toBe(amountInput())
+  })
+})
+
+describe('AddEntryForm: the phone currency pill', () => {
+  it('is named after the shown currency', () => {
+    renderForm()
+    expect(pill().getAttribute('aria-label')).toBe('Currency: UAH')
+    expect(pill().textContent).toContain('UAH')
+    cleanup()
+
+    renderForm({ mainCurrency: 'EUR' })
+    expect(pill().getAttribute('aria-label')).toBe('Currency: EUR')
+  })
+
+  it('opens a list of UAH, USD and EUR with the current one selected', () => {
+    renderForm()
+
+    fireEvent.click(pill())
+
+    const rows = screen.getAllByTestId('add-entry-currency-option')
+    expect(rows.map((o) => o.getAttribute('data-value'))).toEqual(['UAH', 'USD', 'EUR'])
+    expect(rows.map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+  })
+
+  it('a chosen currency is shown, and sent when saving', async () => {
+    renderForm()
+    chooseCurrency('USD')
+    expect(isPressed('USD')).toBe(true)
+    expect(isPressed('UAH')).toBe(false)
+    typeAmount('40')
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(addExpense).mock.calls[0][0]).toMatchObject({ currency: 'USD' })
+  })
+
+  it('choosing the current code counts as a tap: a later category does not change it', () => {
+    renderForm()
+    chooseCurrency('UAH')
+
+    pickCategory('c3')
+
+    expect(isPressed('UAH')).toBe(true)
+    expect(isPressed('USD')).toBe(false)
+  })
+
+  it('a tap outside the open list only closes it: Save does not act', async () => {
+    renderForm()
+    typeAmount('12')
+    fireEvent.click(pill())
+
+    fireEvent.click(screen.getByTestId('add-entry-currency-dismiss'))
+    await flush()
+
+    expect(screen.queryByTestId('add-entry-currency-list')).toBeNull()
+    expect(addExpense).not.toHaveBeenCalled()
+    expect(isPressed('UAH')).toBe(true)
+  })
+
+  it('is disabled while the save is running', async () => {
+    let finish: () => void = () => {}
+    vi.mocked(addExpense).mockReturnValue(
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            id: 'x',
+            amount: 12,
+            currency: 'UAH',
+            categoryId: 'c1',
+            createdAt: '2026-12-04T10:00:00.000Z',
+          })
+      }),
+    )
+    renderForm()
+    expect(pill().disabled).toBe(false)
+    typeAmount('12')
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(pill().disabled).toBe(true))
+    await act(async () => {
+      finish()
+    })
   })
 })
 
@@ -397,12 +568,22 @@ describe('AddEntryForm: Save rules', () => {
   it('is disabled for a date after today', () => {
     renderForm()
     typeAmount('12')
-    fireEvent.click(screen.getByTestId('add-entry-date-toggle'))
+    fireEvent.click(dateToggle())
     expect(saveButton().disabled).toBe(false)
 
     fireEvent.change(dateInput(), {
       target: { value: dayjs().add(2, 'day').format('YYYY-MM-DD') },
     })
+
+    expect(saveButton().disabled).toBe(true)
+  })
+
+  it('is disabled for an empty date', () => {
+    renderForm()
+    typeAmount('12')
+    fireEvent.click(dateToggle())
+
+    fireEvent.change(dateInput(), { target: { value: '' } })
 
     expect(saveButton().disabled).toBe(true)
   })
@@ -415,6 +596,72 @@ describe('AddEntryForm: Save rules', () => {
     await flush()
 
     expect(addExpense).not.toHaveBeenCalled()
+  })
+})
+
+describe('AddEntryForm: read-only space', () => {
+  it('phone: Amount, the pill, Category, the description row, the Date row and Save are disabled', () => {
+    renderForm({}, { readOnly: true })
+    typeAmount('12')
+
+    expect(amountInput().disabled).toBe(true)
+    expect(pill().disabled).toBe(true)
+    expect(categoryTrigger().disabled).toBe(true)
+    expect(descriptionToggle().disabled).toBe(true)
+    expect(dateToggle().disabled).toBe(true)
+    expect(saveButton().disabled).toBe(true)
+  })
+
+  it('phone: the pill does not open', () => {
+    renderForm({}, { readOnly: true })
+
+    fireEvent.click(pill())
+
+    expect(screen.queryByTestId('add-entry-currency-list')).toBeNull()
+  })
+
+  it('phone: an open description input and an open Date input are disabled too', () => {
+    const { rerenderWith } = renderForm({}, { readOnly: false })
+    fireEvent.click(descriptionToggle())
+    fireEvent.click(dateToggle())
+    expect(descriptionInput().disabled).toBe(false)
+    expect(dateInput().disabled).toBe(false)
+
+    rerenderWith({}, { readOnly: true })
+
+    expect(descriptionInput().disabled).toBe(true)
+    expect(dateInput().disabled).toBe(true)
+  })
+
+  it('phone: a space that is not read-only has every control enabled', () => {
+    renderForm({}, { readOnly: false })
+
+    expect(amountInput().disabled).toBe(false)
+    expect(pill().disabled).toBe(false)
+    expect(categoryTrigger().disabled).toBe(false)
+    expect(descriptionToggle().disabled).toBe(false)
+    expect(dateToggle().disabled).toBe(false)
+  })
+
+  it('desktop: Amount, the CurrencyPicker, Category, Description and Save are disabled', () => {
+    renderForm({ variant: 'desktop' }, { readOnly: true })
+    typeAmount('12')
+
+    expect(amountInput().disabled).toBe(true)
+    for (const id of Object.values(CURRENCY_BUTTONS)) {
+      expect(screen.getByTestId<HTMLButtonElement>(id).disabled, id).toBe(true)
+    }
+    expect(categoryTrigger().disabled).toBe(true)
+    expect(descriptionInput().disabled).toBe(true)
+    expect(saveButton().disabled).toBe(true)
+  })
+
+  it('desktop: a space that is not read-only has the CurrencyPicker enabled', () => {
+    renderForm({ variant: 'desktop' }, { readOnly: false })
+
+    for (const id of Object.values(CURRENCY_BUTTONS)) {
+      expect(screen.getByTestId<HTMLButtonElement>(id).disabled, id).toBe(false)
+    }
   })
 })
 
@@ -437,8 +684,8 @@ describe('AddEntryForm: saving an expense', () => {
     renderForm()
     typeAmount('40')
     pickCategory('c2')
-    fireEvent.click(screen.getByTestId(CURRENCY_BUTTONS.USD))
-    fireEvent.click(screen.getByTestId('add-entry-description-toggle'))
+    chooseCurrency('USD')
+    fireEvent.click(descriptionToggle())
     fireEvent.change(descriptionInput(), { target: { value: 'Latte' } })
 
     fireEvent.click(saveButton())
@@ -457,7 +704,7 @@ describe('AddEntryForm: saving an expense', () => {
     typeAmount('7')
     fireEvent.click(saveButton())
     await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(saveButton().disabled).toBe(false))
+    await waitFor(() => expect(amountInput().value).toBe(''))
 
     typeAmount('9')
     pickCategory('c2')
@@ -490,7 +737,8 @@ describe('AddEntryForm: saving an expense', () => {
     const { invalidate, onSaved } = renderForm()
     typeAmount('33')
     pickCategory('c2')
-    fireEvent.click(screen.getByTestId('add-entry-description-toggle'))
+    chooseCurrency('EUR')
+    fireEvent.click(descriptionToggle())
     fireEvent.change(descriptionInput(), { target: { value: 'Latte' } })
 
     fireEvent.click(saveButton())
@@ -500,13 +748,27 @@ describe('AddEntryForm: saving an expense', () => {
     expect(amountInput().value).toBe('33')
     expect(descriptionInput().value).toBe('Latte')
     expect(categoryTrigger().textContent).toContain('Coffee')
+    expect(isPressed('EUR')).toBe(true)
     expect(onSaved).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
     expect(invalidate).not.toHaveBeenCalled()
   })
+
+  it('on failure the phone keeps the focus where it was', async () => {
+    vi.mocked(addExpense).mockRejectedValue(new Error('disk full'))
+    renderForm()
+    typeAmount('33')
+    act(() => amountInput().focus())
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await flush()
+    expect(document.activeElement).toBe(amountInput())
+  })
 })
 
-describe('AddEntryForm: the picked date (sheet)', () => {
+describe('AddEntryForm: the picked date (phone)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 11, 4, 15, 42, 10))
@@ -515,7 +777,7 @@ describe('AddEntryForm: the picked date (sheet)', () => {
   it('an earlier day is saved with that day and the current local time of day', async () => {
     renderForm()
     typeAmount('12')
-    fireEvent.click(screen.getByTestId('add-entry-date-toggle'))
+    fireEvent.click(dateToggle())
     fireEvent.change(dateInput(), { target: { value: '2026-12-03' } })
 
     fireEvent.click(saveButton())
@@ -528,7 +790,7 @@ describe('AddEntryForm: the picked date (sheet)', () => {
   it('another day gives another createdAt', async () => {
     renderForm()
     typeAmount('12')
-    fireEvent.click(screen.getByTestId('add-entry-date-toggle'))
+    fireEvent.click(dateToggle())
     fireEvent.change(dateInput(), { target: { value: '2026-11-20' } })
 
     fireEvent.click(saveButton())
@@ -542,7 +804,7 @@ describe('AddEntryForm: the picked date (sheet)', () => {
   it('today, also when picked back, sends no createdAt', async () => {
     renderForm()
     typeAmount('12')
-    fireEvent.click(screen.getByTestId('add-entry-date-toggle'))
+    fireEvent.click(dateToggle())
     fireEvent.change(dateInput(), { target: { value: '2026-12-03' } })
     fireEvent.change(dateInput(), { target: { value: '2026-12-04' } })
 
@@ -555,7 +817,7 @@ describe('AddEntryForm: the picked date (sheet)', () => {
   it('the collapsed row shows the picked day as numbers', () => {
     renderForm()
 
-    fireEvent.click(screen.getByTestId('add-entry-date-toggle'))
+    fireEvent.click(dateToggle())
     fireEvent.change(dateInput(), { target: { value: '2026-12-03' } })
 
     expect(screen.getByTestId('add-entry-date-value').textContent).toBe(
@@ -563,8 +825,26 @@ describe('AddEntryForm: the picked date (sheet)', () => {
     )
   })
 
-  it('a card entry never sends createdAt: it is dated at save time', async () => {
-    renderForm({ variant: 'card' })
+  it('the picked date stays for the next entry after a save', async () => {
+    renderForm()
+    typeAmount('12')
+    fireEvent.click(dateToggle())
+    fireEvent.change(dateInput(), { target: { value: '2026-12-03' } })
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(amountInput().value).toBe(''))
+
+    typeAmount('9')
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(addExpense).mock.calls[1][0].createdAt).toBe(
+      new Date(2026, 11, 3, 15, 42, 10).toISOString(),
+    )
+  })
+
+  it('a desktop entry never sends createdAt: it is dated at save time', async () => {
+    renderForm({ variant: 'desktop' })
     typeAmount('12')
 
     fireEvent.click(saveButton())
@@ -628,9 +908,9 @@ describe('AddEntryForm: saving income', () => {
   })
 })
 
-describe('AddEntryForm: the card after a save', () => {
+describe('AddEntryForm: the desktop after a save', () => {
   it('clears Amount and Description and keeps the category', async () => {
-    renderForm({ variant: 'card' })
+    renderForm({ variant: 'desktop' })
     typeAmount('12')
     pickCategory('c2')
     fireEvent.change(descriptionInput(), { target: { value: 'Latte' } })
@@ -644,7 +924,7 @@ describe('AddEntryForm: the card after a save', () => {
   })
 
   it('can save a second entry straight away', async () => {
-    renderForm({ variant: 'card' })
+    renderForm({ variant: 'desktop' })
     typeAmount('12')
     fireEvent.click(saveButton())
     await waitFor(() => expect(amountInput().value).toBe(''))
@@ -658,7 +938,7 @@ describe('AddEntryForm: the card after a save', () => {
 
   it('keeps the values when the save fails', async () => {
     vi.mocked(addExpense).mockRejectedValue(new Error('nope'))
-    renderForm({ variant: 'card' })
+    renderForm({ variant: 'desktop' })
     typeAmount('12')
     fireEvent.change(descriptionInput(), { target: { value: 'Latte' } })
 
@@ -669,18 +949,266 @@ describe('AddEntryForm: the card after a save', () => {
     expect(amountInput().value).toBe('12')
     expect(descriptionInput().value).toBe('Latte')
   })
+
+  it('keeps the tapped currency', async () => {
+    renderForm({ variant: 'desktop' })
+    chooseCurrency('USD')
+    typeAmount('12')
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(amountInput().value).toBe(''))
+    expect(isPressed('USD')).toBe(true)
+    expect(isPressed('UAH')).toBe(false)
+  })
+
+  it('drops a currency that only came from a description suggestion', async () => {
+    renderForm({ variant: 'desktop', entries: ENTRIES })
+    fireEvent.focus(descriptionInput())
+    fireEvent.click(screen.getByTestId('add-entry-suggestion'))
+    expect(isPressed('EUR')).toBe(true)
+    typeAmount('12')
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(amountInput().value).toBe(''))
+    expect(isPressed('UAH')).toBe(true)
+    expect(isPressed('EUR')).toBe(false)
+  })
+
+  it('does not move focus: Amount keeps it', async () => {
+    renderForm({ variant: 'desktop' })
+    typeAmount('12')
+    act(() => amountInput().focus())
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(amountInput().value).toBe(''))
+    expect(document.activeElement).toBe(amountInput())
+  })
+})
+
+describe('AddEntryForm: the phone after a save', () => {
+  it('clears Amount and Description and collapses the description row again', async () => {
+    const { onSaved } = renderForm()
+    typeAmount('12')
+    fireEvent.click(descriptionToggle())
+    fireEvent.change(descriptionInput(), { target: { value: 'Latte' } })
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(amountInput().value).toBe(''))
+    expect(screen.queryByTestId('add-entry-description')).toBeNull()
+    expect(descriptionToggle().textContent).toContain(translate('en', 'dashboard.addDescription'))
+    expect(saveButton().disabled).toBe(true)
+    expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('the next entry carries no description from the previous one', async () => {
+    renderForm()
+    typeAmount('12')
+    fireEvent.click(descriptionToggle())
+    fireEvent.change(descriptionInput(), { target: { value: 'Latte' } })
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(amountInput().value).toBe(''))
+
+    typeAmount('13')
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(addExpense).mock.calls[0][0]).toMatchObject({ description: 'Latte' })
+    expect(vi.mocked(addExpense).mock.calls[1][0].description).toBeFalsy()
+  })
+
+  it('keeps the kind, the category and the tapped currency', async () => {
+    renderForm()
+    typeAmount('12')
+    pickCategory('c2')
+    chooseCurrency('USD')
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(amountInput().value).toBe(''))
+    expect(categoryTrigger().textContent).toContain('Coffee')
+    expect(isPressed('USD')).toBe(true)
+    expect(isPressed('UAH')).toBe(false)
+  })
+
+  it('drops a currency that only came from a description suggestion', async () => {
+    renderForm({ entries: ENTRIES })
+    fireEvent.click(descriptionToggle())
+    fireEvent.focus(descriptionInput())
+    fireEvent.click(screen.getByTestId('add-entry-suggestion'))
+    expect(isPressed('EUR')).toBe(true)
+    typeAmount('12')
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(amountInput().value).toBe(''))
+    expect(isPressed('UAH')).toBe(true)
+    expect(isPressed('EUR')).toBe(false)
+  })
+
+  it('closes the keyboard: the focused field loses focus', async () => {
+    renderForm()
+    typeAmount('12')
+    act(() => amountInput().focus())
+    expect(document.activeElement).toBe(amountInput())
+
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(amountInput().value).toBe(''))
+    expect(document.activeElement).not.toBe(amountInput())
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('does not blur something outside the form', async () => {
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    try {
+      renderForm()
+      typeAmount('12')
+      act(() => outside.focus())
+
+      fireEvent.click(saveButton())
+
+      await waitFor(() => expect(amountInput().value).toBe(''))
+      expect(document.activeElement).toBe(outside)
+    } finally {
+      outside.remove()
+    }
+  })
+})
+
+describe('AddEntryForm: keeping the focused field above the keyboard (phone)', () => {
+  class FakeVisualViewport extends EventTarget {
+    height = 800
+    offsetTop = 0
+  }
+
+  const scrollBy = vi.fn()
+  let viewport: FakeVisualViewport
+  let rectSpy: { mockRestore: () => void }
+
+  function rect(top: number, bottom: number): DOMRect {
+    return {
+      top,
+      bottom,
+      left: 0,
+      right: 0,
+      width: 0,
+      height: bottom - top,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    }
+  }
+
+  beforeEach(() => {
+    viewport = new FakeVisualViewport()
+    vi.stubGlobal('visualViewport', viewport)
+    vi.stubGlobal('innerHeight', 800)
+    scrollBy.mockReset()
+    vi.spyOn(window, 'scrollBy').mockImplementation(scrollBy)
+    rectSpy = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        switch (this.getAttribute('data-testid')) {
+          case 'add-entry-amount':
+            return rect(600, 648)
+          case 'add-entry-description':
+            return rect(300, 348)
+          case 'add-entry-save':
+            return rect(500, 548)
+          default:
+            return rect(0, 0)
+        }
+      })
+  })
+
+  afterEach(() => {
+    rectSpy.mockRestore()
+    vi.restoreAllMocks()
+  })
+
+  function openKeyboard(visibleHeight: number) {
+    act(() => {
+      viewport.height = visibleHeight
+      viewport.dispatchEvent(new Event('resize'))
+    })
+  }
+
+  it('scrolls when Amount is focused and the keyboard comes up, using Amount and Save', () => {
+    renderForm()
+    act(() => amountInput().focus())
+    expect(scrollBy).not.toHaveBeenCalled()
+
+    // visible 0..480, margin 12; span 500..648 fits: 648 - 468 = 180
+    openKeyboard(480)
+
+    expect(scrollBy).toHaveBeenCalledTimes(1)
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: 180 }))
+  })
+
+  it('uses the description input when that is the focused field', () => {
+    renderForm()
+    fireEvent.click(descriptionToggle())
+    expect(document.activeElement).toBe(descriptionInput())
+
+    // span 300..548 fits: 548 - 468 = 80 (Amount's 600..648 would give 180)
+    openKeyboard(480)
+
+    expect(scrollBy).toHaveBeenCalledTimes(1)
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: 80 }))
+  })
+
+  it('does not scroll while there is no keyboard', () => {
+    renderForm()
+
+    act(() => amountInput().focus())
+
+    expect(scrollBy).not.toHaveBeenCalled()
+  })
+
+  it('does not scroll once the field has lost focus', () => {
+    renderForm()
+    act(() => amountInput().focus())
+    act(() => amountInput().blur())
+
+    openKeyboard(480)
+
+    expect(scrollBy).not.toHaveBeenCalled()
+  })
+
+  it('does not scroll for a focus on another control, like the category', () => {
+    renderForm()
+    act(() => categoryTrigger().focus())
+
+    openKeyboard(480)
+
+    expect(scrollBy).not.toHaveBeenCalled()
+  })
+
+  it('desktop never scrolls', () => {
+    renderForm({ variant: 'desktop' })
+    act(() => amountInput().focus())
+
+    openKeyboard(480)
+
+    expect(scrollBy).not.toHaveBeenCalled()
+  })
 })
 
 describe('AddEntryForm: category default currency', () => {
-  it('starts with the default currency of the first category', () => {
-    renderForm({ categories: [EXPENSE_CATEGORIES[2], EXPENSE_CATEGORIES[0]] })
+  it.each(['phone', 'desktop'] as const)('%s: starts with the default currency of the first category', (variant) => {
+    renderForm({ variant, categories: [EXPENSE_CATEGORIES[2], EXPENSE_CATEGORIES[0]] })
 
     expect(isPressed('USD')).toBe(true)
     expect(isPressed('UAH')).toBe(false)
   })
 
-  it('follows the picked category until a currency is chosen', () => {
-    renderForm()
+  it.each(['phone', 'desktop'] as const)('%s: follows the picked category until a currency is chosen', (variant) => {
+    renderForm({ variant })
 
     pickCategory('c3')
     expect(isPressed('USD')).toBe(true)
@@ -690,9 +1218,9 @@ describe('AddEntryForm: category default currency', () => {
     expect(isPressed('USD')).toBe(false)
   })
 
-  it('keeps a currency the user tapped when the category changes', () => {
-    renderForm()
-    fireEvent.click(screen.getByTestId(CURRENCY_BUTTONS.EUR))
+  it.each(['phone', 'desktop'] as const)('%s: keeps a currency the user tapped when the category changes', (variant) => {
+    renderForm({ variant })
+    chooseCurrency('EUR')
 
     pickCategory('c3')
 
@@ -724,7 +1252,7 @@ describe('AddEntryForm: category default currency', () => {
 
 describe('AddEntryForm: description suggestions', () => {
   it('a pick fills description, category and currency, but never the amount', () => {
-    renderForm({ variant: 'card', entries: ENTRIES })
+    renderForm({ variant: 'desktop', entries: ENTRIES })
     fireEvent.focus(descriptionInput())
 
     fireEvent.click(screen.getByTestId('add-entry-suggestion'))
@@ -736,7 +1264,7 @@ describe('AddEntryForm: description suggestions', () => {
   })
 
   it('the hint chip also fills the amount', () => {
-    renderForm({ variant: 'card', entries: ENTRIES })
+    renderForm({ variant: 'desktop', entries: ENTRIES })
     fireEvent.focus(descriptionInput())
 
     fireEvent.click(screen.getByTestId('add-entry-suggestion-amount'))
@@ -746,7 +1274,7 @@ describe('AddEntryForm: description suggestions', () => {
   })
 
   it('keeps a category the user changed, but still sets the untouched currency', () => {
-    renderForm({ variant: 'card', entries: ENTRIES })
+    renderForm({ variant: 'desktop', entries: ENTRIES })
     pickCategory('c3')
     pickCategory('c1')
     fireEvent.focus(descriptionInput())
@@ -758,8 +1286,8 @@ describe('AddEntryForm: description suggestions', () => {
   })
 
   it('keeps a currency the user tapped, but still sets the untouched category', () => {
-    renderForm({ variant: 'card', entries: ENTRIES })
-    fireEvent.click(screen.getByTestId(CURRENCY_BUTTONS.USD))
+    renderForm({ variant: 'desktop', entries: ENTRIES })
+    chooseCurrency('USD')
     fireEvent.focus(descriptionInput())
 
     fireEvent.click(screen.getByTestId('add-entry-suggestion'))
@@ -769,9 +1297,22 @@ describe('AddEntryForm: description suggestions', () => {
     expect(categoryTrigger().textContent).toContain('Coffee')
   })
 
-  it('works in the sheet once the description row is open, and saves what the pick filled in', async () => {
+  it('phone: a suggestion currency shows in the pill, and a tapped one wins', () => {
     renderForm({ entries: ENTRIES })
-    fireEvent.click(screen.getByTestId('add-entry-description-toggle'))
+    fireEvent.click(descriptionToggle())
+    fireEvent.focus(descriptionInput())
+    fireEvent.click(screen.getByTestId('add-entry-suggestion'))
+    expect(isPressed('EUR')).toBe(true)
+
+    chooseCurrency('USD')
+
+    expect(isPressed('USD')).toBe(true)
+    expect(isPressed('EUR')).toBe(false)
+  })
+
+  it('works in the phone form once the description row is open, and saves what the pick filled in', async () => {
+    renderForm({ entries: ENTRIES })
+    fireEvent.click(descriptionToggle())
     fireEvent.focus(descriptionInput())
     fireEvent.click(screen.getByTestId('add-entry-suggestion'))
     typeAmount('30')
@@ -810,8 +1351,16 @@ describe('AddEntryForm: initial prefill (Repeat last chip)', () => {
   it('leaves the description row collapsed when there is no description', () => {
     renderForm({ initial: { categoryId: 'c2', amount: '45', currency: 'USD' } })
 
-    expect(screen.getByTestId('add-entry-description-toggle')).toBeTruthy()
+    expect(descriptionToggle()).toBeTruthy()
     expect(screen.queryByTestId('add-entry-description')).toBeNull()
+  })
+
+  it('fills the desktop form too', () => {
+    renderForm({ variant: 'desktop', initial })
+
+    expect(amountInput().value).toBe('45')
+    expect(descriptionInput().value).toBe('Dinner')
+    expect(isPressed('USD')).toBe(true)
   })
 
   it('treats the prefilled currency as chosen: a later category does not change it', () => {
@@ -839,42 +1388,48 @@ describe('AddEntryForm: initial prefill (Repeat last chip)', () => {
       description: 'Dinner',
     })
   })
+
+  it('does not focus anything on mount', () => {
+    renderForm({ initial })
+
+    expect(document.activeElement).toBe(document.body)
+  })
 })
 
 describe('AddEntryForm: changing the kind on the same instance', () => {
   it('keeps the amount, resets the category to the first of the new list', () => {
-    const { rerenderWith } = renderForm({ variant: 'card' })
+    const { rerenderWith } = renderForm({ variant: 'desktop' })
     typeAmount('30')
     pickCategory('c2')
     expect(categoryTrigger().textContent).toContain('Coffee')
 
-    rerenderWith({ variant: 'card', kind: 'income' })
+    rerenderWith({ variant: 'desktop', kind: 'income' })
 
     expect(amountInput().value).toBe('30')
     expect(categoryTrigger().textContent).toContain('Salary')
     expect(saveButton().textContent).toContain(translate('en', 'income.save'))
 
-    rerenderWith({ variant: 'card', kind: 'expense' })
+    rerenderWith({ variant: 'desktop', kind: 'expense' })
     expect(amountInput().value).toBe('30')
     expect(categoryTrigger().textContent).toContain('Food')
   })
 
   it('clears a suggested currency', () => {
-    const { rerenderWith } = renderForm({ variant: 'card', entries: ENTRIES })
+    const { rerenderWith } = renderForm({ variant: 'desktop', entries: ENTRIES })
     fireEvent.focus(descriptionInput())
     fireEvent.click(screen.getByTestId('add-entry-suggestion'))
     expect(isPressed('EUR')).toBe(true)
 
-    rerenderWith({ variant: 'card', kind: 'income', entries: [] })
+    rerenderWith({ variant: 'desktop', kind: 'income', entries: [] })
 
     expect(isPressed('UAH')).toBe(true)
     expect(isPressed('EUR')).toBe(false)
   })
 
   it('saves to the store of the new kind', async () => {
-    const { rerenderWith } = renderForm({ variant: 'card' })
+    const { rerenderWith } = renderForm({ variant: 'desktop' })
     typeAmount('30')
-    rerenderWith({ variant: 'card', kind: 'income' })
+    rerenderWith({ variant: 'desktop', kind: 'income' })
 
     fireEvent.click(saveButton())
 
@@ -884,6 +1439,17 @@ describe('AddEntryForm: changing the kind on the same instance', () => {
       categoryId: 'ic1',
     })
     expect(addExpense).not.toHaveBeenCalled()
+  })
+
+  it('phone: keeps the amount and shows the income categories', () => {
+    const { rerenderWith } = renderForm()
+    typeAmount('30')
+
+    rerenderWith({ kind: 'income' })
+
+    expect(amountInput().value).toBe('30')
+    expect(categoryTrigger().textContent).toContain('Salary')
+    expect(pill()).toBeTruthy()
   })
 })
 
@@ -897,6 +1463,7 @@ describe('AddEntryForm: no categories', () => {
     expect(screen.queryByTestId('add-entry-amount')).toBeNull()
     expect(screen.queryByTestId('add-entry-category')).toBeNull()
     expect(screen.queryByTestId('add-entry-save')).toBeNull()
+    expect(screen.queryByTestId('add-entry-currency-pill')).toBeNull()
     expect(screen.queryByTestId('add-entry-no-income-categories')).toBeNull()
   })
 
