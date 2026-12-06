@@ -106,7 +106,6 @@ export const uk: LocalizedMessages = {
     income: 'Доходи',
     recurring: 'Регулярні платежі',
     settings: 'Налаштування',
-    profile: 'Профіль',
     navigation: 'Навігація',
     openMenu: 'Відкрити меню',
     lock: 'Заблокувати',
@@ -840,6 +839,7 @@ export const uk: LocalizedMessages = {
       optionalTitle: 'Обліковий запис (необов’язково)',
       optionalBody: 'Обліковий запис потрібен лише для синхронізації між пристроями (незабаром). Ваш пароль і ваші дані залишаються зашифрованими, і MinimaSpend не може їх прочитати.',
       signInGoogle: 'Увійти через Google',
+      avatarAlt: 'Аватар: {name}',
     },
   },
   login: {
@@ -855,10 +855,6 @@ export const uk: LocalizedMessages = {
       privacy: 'Політикою конфіденційності',
       suffix: '.',
     },
-  },
-  profile: {
-    signOut: 'Вийти',
-    avatarAlt: 'Аватар: {name}',
   },
   cloud: {
     plan: {
