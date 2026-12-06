@@ -367,8 +367,6 @@ export const en = {
       title: 'Quick Add',
       noCategories: 'No categories found. Please create some categories first.',
     },
-    addExpense: 'Add expense',
-    addIncome: 'Add income',
     addDescription: 'Add description',
     today: 'Today',
     yesterday: 'Yesterday',
@@ -376,7 +374,6 @@ export const en = {
     spentThisMonth: 'Spent this month',
     expenseTab: 'Expense',
     incomeTab: 'Income',
-    closeSheet: 'Close',
     allTransactions: 'All transactions',
     attention: {
       one: '{count} thing needs your attention',
