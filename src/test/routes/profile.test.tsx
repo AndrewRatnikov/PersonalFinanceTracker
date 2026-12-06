@@ -1,130 +1,140 @@
-// No CONTRACT_GAPs: profile-page, profile-content and profile-sign-out-btn are
-// in the Interface Contract (Routes: Transactions, Income, Profile, Terms,
-// Privacy). The route component is rendered with Route.useLoaderData spied (no
-// router is mounted); useNavigate is mocked (importOriginal keeps the rest of
-// the router), and @/lib/auth and @/lib/accountSession are mocked so nothing
-// touches the network.
+// No CONTRACT_GAPs: the /profile route (beforeLoad only, no loader, no
+// component) and the root beforeLoad are specified in the Interface Contract.
+// A minimal router (root, /, /settings, /profile) runs on memory history. The
+// root and /profile beforeLoad functions are the real ones, called through
+// casts because the registered route types do not match this scratch tree.
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  isRedirect,
+} from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as ReactRouter from '@tanstack/react-router'
+import type * as VaultModule from '@/lib/vault'
 
-import type { UserProfile } from '@/lib/auth'
-import { setLang } from '@/i18n/core'
-import { I18nProvider } from '@/i18n/react'
-import { signOutAccount } from '@/lib/accountSession'
+import { getVaultState } from '@/lib/vault'
+import { Route as RootRoute } from '@/routes/__root'
 import { Route } from '@/routes/profile'
 
-const navigate = vi.hoisted(() => vi.fn())
-
-vi.mock('@tanstack/react-router', async (importOriginal) => ({
-  ...(await importOriginal<typeof ReactRouter>()),
-  useNavigate: () => navigate,
+const { getServerUser, exchangeAuthCode } = vi.hoisted(() => ({
+  getServerUser: vi.fn(),
+  exchangeAuthCode: vi.fn(),
 }))
-vi.mock('@/lib/auth', () => ({ getServerUserProfile: vi.fn() }))
-vi.mock('@/lib/accountSession', () => ({
-  ACCOUNT_SESSION_QUERY_KEY: ['account-session'],
-  signOutAccount: vi.fn(),
+
+vi.mock('@/lib/auth', () => ({ getServerUser, exchangeAuthCode }))
+
+// The real module opens IndexedDB at import time, which jsdom does not have.
+vi.mock('@/lib/localDb', () => ({
+  initLocalDb: vi.fn(),
+  provisionDefaultCategories: vi.fn(),
+  prepareUnlockedVault: vi.fn(),
+  unlockLocalDb: vi.fn(),
+  clearLocalDb: vi.fn(),
+  wipeLocalDbKey: vi.fn(),
+  getLocalStore: vi.fn(),
+  getLocalDbKey: vi.fn(),
 }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-const ANNA: UserProfile = {
-  full_name: 'Anna Example',
-  email: 'anna@example.com',
-  avatar_url: null,
-}
-const BORYS: UserProfile = {
-  full_name: 'Borys Sample',
-  email: 'borys@example.com',
-  avatar_url: null,
+vi.mock('@/lib/vault', async (importOriginal) => {
+  const actual = await importOriginal<typeof VaultModule>()
+  return { ...actual, getVaultState: vi.fn() }
+})
+
+const rootBeforeLoad = RootRoute.options.beforeLoad as unknown as (ctx: {
+  location: { pathname: string }
+}) => Promise<void>
+const profileBeforeLoad = Route.options.beforeLoad as unknown as () => void
+
+function makeRouter(initialPath: string) {
+  const rootRoute = createRootRoute({
+    beforeLoad: ({ location }) => rootBeforeLoad({ location }),
+  })
+  const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/' })
+  const settingsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/settings',
+    validateSearch: (search: Record<string, unknown>) => ({
+      tab: typeof search.tab === 'string' ? search.tab : undefined,
+    }),
+  })
+  const profileRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/profile',
+    beforeLoad: () => profileBeforeLoad(),
+  })
+  return createRouter({
+    routeTree: rootRoute.addChildren([indexRoute, settingsRoute, profileRoute]),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+  })
 }
 
-function renderProfile(user: UserProfile | null) {
-  vi.spyOn(Route, 'useLoaderData').mockReturnValue(user)
-  const Page = Route.options.component
-  if (!Page) throw new Error('profile route has no component')
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <I18nProvider initialLang="en">
-        <Page />
-      </I18nProvider>
-    </QueryClientProvider>,
-  )
-}
+let fetchSpy: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
-  vi.resetAllMocks()
-  setLang('en', { persist: false })
-  vi.mocked(signOutAccount).mockResolvedValue(undefined)
+  getServerUser.mockReset()
+  exchangeAuthCode.mockReset()
+  vi.mocked(getVaultState).mockReset()
+  fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValue(new Error('no network in tests'))
 })
 
 afterEach(() => {
-  cleanup()
-  setLang('en', { persist: false })
+  fetchSpy.mockRestore()
 })
 
-describe('profile page container', () => {
-  it('renders inside a full-width PageContainer', () => {
-    renderProfile(ANNA)
+describe('/profile redirect', () => {
+  it('ends on /settings with search { tab: "account" } when a vault exists', async () => {
+    vi.mocked(getVaultState).mockResolvedValue('v2')
+    const router = makeRouter('/profile')
 
-    const page = screen.getByTestId('profile-page')
-    expect(page.getAttribute('data-page-container')).toBe('full')
-    const classes = page.className.split(/\s+/)
-    for (const token of ['max-w-6xl', 'mx-auto', 'px-4', 'md:px-8']) {
-      expect(classes, token).toContain(token)
+    await router.load()
+
+    expect(router.state.location.pathname).toBe('/settings')
+    expect(router.state.location.search).toEqual({ tab: 'account' })
+  })
+
+  it('never calls a server function or the network', async () => {
+    vi.mocked(getVaultState).mockResolvedValue('v2')
+    const router = makeRouter('/profile')
+
+    await router.load()
+
+    expect(getServerUser).not.toHaveBeenCalled()
+    expect(exchangeAuthCode).not.toHaveBeenCalled()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('ends on / when there is no vault (normal settings rules apply)', async () => {
+    vi.mocked(getVaultState).mockResolvedValue('none')
+    const router = makeRouter('/profile')
+
+    await router.load()
+
+    expect(router.state.location.pathname).toBe('/')
+    expect(router.state.location.pathname).not.toBe('/settings')
+  })
+
+  it('beforeLoad throws a replace redirect to /settings?tab=account', () => {
+    let thrown: unknown
+    try {
+      profileBeforeLoad()
+    } catch (err) {
+      thrown = err
     }
-    // The narrow width moved to the inner wrapper.
-    expect(classes).not.toContain('max-w-xl')
-    expect(classes).not.toContain('sm:px-6')
+
+    expect(isRedirect(thrown)).toBe(true)
+    expect((thrown as { options: unknown }).options).toMatchObject({
+      to: '/settings',
+      search: { tab: 'account' },
+      replace: true,
+    })
   })
 
-  it('centres the content at max-w-xl inside the container', () => {
-    renderProfile(ANNA)
-
-    const page = screen.getByTestId('profile-page')
-    const content = screen.getByTestId('profile-content')
-    const classes = content.className.split(/\s+/)
-    expect(classes).toContain('mx-auto')
-    expect(classes).toContain('max-w-xl')
-    expect(classes).not.toContain('max-w-6xl')
-    expect(content.parentElement).toBe(page)
-  })
-
-  it('holds the heading and the card with the sign-out button', () => {
-    renderProfile(ANNA)
-
-    const content = screen.getByTestId('profile-content')
-    expect(content.querySelector('h1')?.textContent).toBe('Profile')
-    expect(content.contains(screen.getByTestId('profile-sign-out-btn'))).toBe(true)
-    expect(content.textContent).toContain('Anna Example')
-    expect(content.textContent).toContain('anna@example.com')
-  })
-
-  it('shows the data of the signed-in user, whoever it is', () => {
-    renderProfile(BORYS)
-
-    const content = screen.getByTestId('profile-content')
-    expect(content.textContent).toContain('Borys Sample')
-    expect(content.textContent).toContain('borys@example.com')
-    expect(content.textContent).not.toContain('Anna Example')
-  })
-
-  it('renders nothing without a user', () => {
-    renderProfile(null)
-
-    expect(screen.queryByTestId('profile-page')).toBeNull()
-    expect(screen.queryByTestId('profile-content')).toBeNull()
-    expect(screen.queryByTestId('profile-sign-out-btn')).toBeNull()
-  })
-
-  it('signing out still works from inside the container', async () => {
-    renderProfile(ANNA)
-
-    fireEvent.click(screen.getByTestId('profile-sign-out-btn'))
-
-    await waitFor(() => expect(signOutAccount).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/' }))
+  it('has no loader and no component', () => {
+    expect(Route.options.loader).toBeUndefined()
+    expect(Route.options.component).toBeUndefined()
   })
 })

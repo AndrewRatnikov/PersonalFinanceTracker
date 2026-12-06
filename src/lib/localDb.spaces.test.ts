@@ -136,7 +136,7 @@ function fakeChannel() {
 
 function session(userId: string | null) {
   vi.mocked(getAccountSession).mockResolvedValue(
-    userId === null ? null : { userId, email: null },
+    userId === null ? null : { userId, email: null, name: null, avatarUrl: null },
   )
 }
 

@@ -1,5 +1,6 @@
 // No CONTRACT_GAPs: Header selectors, phases and mocks are fully specified in
-// the Interface Contract (component: Header).
+// the Interface Contract (component: Header). The Link mock serialises the
+// typed `search` into the href, as AccountTab.test.tsx's mock does.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -19,14 +20,19 @@ import { PAGE_FRAME_CLASS } from '@/components/PageContainer'
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     to,
+    search,
     children,
     ...rest
   }: {
     to: string
+    search?: Record<string, string>
     children?: ReactNode
     [key: string]: unknown
   }) => (
-    <a href={to} {...rest}>
+    <a
+      href={search ? `${to}?${new URLSearchParams(search).toString()}` : to}
+      {...rest}
+    >
       {children}
     </a>
   ),
@@ -72,24 +78,38 @@ describe('Header when unlocked', () => {
     expect(screen.queryByTestId('header-sign-in')).toBeNull()
   })
 
-  it('has no Profile link in the sheet when accounts are hidden', () => {
+  it('has neither the Account nor the Profile link in the sheet when accounts are hidden', () => {
     renderHeader()
 
     fireEvent.click(screen.getByTestId('header-menu-btn'))
 
     expect(screen.getByText('Settings')).toBeTruthy()
+    expect(screen.queryByTestId('nav-link-account')).toBeNull()
     expect(screen.queryByTestId('nav-link-profile')).toBeNull()
     expect(screen.queryByText('Profile')).toBeNull()
   })
 
-  it('shows the Profile link in the sheet when accounts are visible', () => {
+  it('shows the Account link to /settings?tab=account when accounts are visible', () => {
     vi.mocked(useAccountsVisible).mockReturnValue(true)
     renderHeader()
 
     fireEvent.click(screen.getByTestId('header-menu-btn'))
 
-    const profile = screen.getByTestId('nav-link-profile')
-    expect(profile.getAttribute('href')).toBe('/profile')
+    const account = screen.getByTestId('nav-link-account')
+    expect(account.getAttribute('href')).toBe('/settings?tab=account')
+    expect(account.getAttribute('href')).not.toBe('/settings')
+    expect(account.textContent).toContain('Account')
+  })
+
+  it('has no Profile link when accounts are visible', () => {
+    vi.mocked(useAccountsVisible).mockReturnValue(true)
+    renderHeader()
+
+    fireEvent.click(screen.getByTestId('header-menu-btn'))
+
+    expect(screen.queryByTestId('nav-link-profile')).toBeNull()
+    expect(screen.queryByText('Profile')).toBeNull()
+    expect(document.querySelector('a[href="/profile"]')).toBeNull()
   })
 
   it('locks the app from the lock button: key cleared, cache emptied, phase locked', () => {

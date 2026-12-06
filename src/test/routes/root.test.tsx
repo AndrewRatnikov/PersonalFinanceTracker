@@ -34,7 +34,7 @@ vi.mock('@/lib/vault', async (importOriginal) => {
 })
 
 const DATA_PATHS = ['/transactions', '/analytics', '/income', '/settings']
-const OPEN_PATHS = ['/', '/login', '/auth/callback', '/profile']
+const OPEN_PATHS = ['/', '/login', '/auth/callback']
 
 async function runBeforeLoad(pathname: string): Promise<unknown> {
   const beforeLoad = Route.options.beforeLoad as unknown as (ctx: {

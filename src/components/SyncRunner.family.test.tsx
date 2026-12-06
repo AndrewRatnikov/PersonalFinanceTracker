@@ -74,7 +74,7 @@ beforeEach(() => {
   client = new QueryClient()
   setLang('en', { persist: false })
   vi.mocked(useAccountsVisible).mockReturnValue(true)
-  vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-1', email: 'ann@example.com' })
+  vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-1', email: 'ann@example.com', name: null, avatarUrl: null })
   vi.mocked(getSyncRuntime).mockReturnValue({ engine, actions: {}, family, familyActions: {}, setUserId } as never)
   engine.onEvent.mockReturnValue(vi.fn())
   family.onEvent.mockReturnValue(vi.fn())

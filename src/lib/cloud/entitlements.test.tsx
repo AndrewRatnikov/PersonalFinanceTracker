@@ -64,7 +64,7 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
-const SESSION = { userId: 'user-1', email: 'ann@example.com' }
+const SESSION = { userId: 'user-1', email: 'ann@example.com', name: null, avatarUrl: null }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -255,7 +255,7 @@ describe('useSyncStatus', () => {
     })
 
     getSyncStatus.mockResolvedValue(FREE)
-    vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-2', email: 'bob@example.com' })
+    vi.mocked(useAccountSession).mockReturnValue({ userId: 'user-2', email: 'bob@example.com', name: null, avatarUrl: null })
     rerender()
 
     await waitFor(() => {

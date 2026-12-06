@@ -109,7 +109,7 @@ function fam(over: Partial<FamilySyncState> = {}) {
 function ready(options: { signedIn?: boolean; phase?: 'checking' | 'none' | 'locked' | 'unlocked'; sync?: 'off' | 'synced' } = {}) {
   vi.mocked(useFamilyAvailable).mockReturnValue(true)
   vi.mocked(useVaultSession).mockReturnValue({ phase: options.phase ?? 'unlocked', createRequested: false })
-  vi.mocked(useAccountSession).mockReturnValue(options.signedIn === false ? null : { userId: 'user-1', email: 'b@example.com' })
+  vi.mocked(useAccountSession).mockReturnValue(options.signedIn === false ? null : { userId: 'user-1', email: 'b@example.com', name: null, avatarUrl: null })
   sync(options.sync ?? 'synced')
   fam()
 }
@@ -139,7 +139,7 @@ describe('flags off', () => {
   it('shows only "Not available" and does not touch the hash or the runtime', () => {
     vi.mocked(useFamilyAvailable).mockReturnValue(false)
     vi.mocked(useVaultSession).mockReturnValue({ phase: 'unlocked', createRequested: false })
-    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: null })
+    vi.mocked(useAccountSession).mockReturnValue({ userId: 'u', email: null, name: null, avatarUrl: null })
     sync('synced')
     fam()
     const { hash } = validHash()

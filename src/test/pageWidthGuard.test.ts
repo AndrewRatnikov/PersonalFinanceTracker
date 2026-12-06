@@ -1,6 +1,8 @@
 // @vitest-environment node
 // No CONTRACT_GAPs: the guard rule, samples and scanned files come from the
 // Interface Contract (Guard test). Mirrors chartColourGuard.test.ts.
+// /profile is now only a redirect route (no page, no PageShell), so
+// profile.tsx is excluded like the other routes that render no page.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -52,7 +54,13 @@ function findPageWidthViolations(source: string): Array<string> {
 const root = process.cwd()
 const read = (file: string) => readFileSync(join(root, file), 'utf8')
 
-const EXCLUDED_ROUTES = ['login.tsx', 'join.tsx', '__root.tsx', 'auth.callback.tsx']
+const EXCLUDED_ROUTES = [
+  'login.tsx',
+  'join.tsx',
+  '__root.tsx',
+  'auth.callback.tsx',
+  'profile.tsx',
+]
 const routeFiles = readdirSync(join(root, 'src', 'routes'))
   .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !EXCLUDED_ROUTES.includes(f))
   .map((f) => `src/routes/${f}`)
@@ -115,14 +123,19 @@ describe('page width guard on the codebase', () => {
       'src/routes/settings.tsx',
       'src/routes/transactions.tsx',
       'src/routes/income.tsx',
-      'src/routes/profile.tsx',
       'src/routes/terms.tsx',
       'src/routes/privacy.tsx',
       'src/components/NotFoundPage.tsx',
     ]) {
       expect(scanned, file).toContain(file)
     }
-    for (const file of ['login.tsx', 'join.tsx', '__root.tsx', 'auth.callback.tsx']) {
+    for (const file of [
+      'login.tsx',
+      'join.tsx',
+      '__root.tsx',
+      'auth.callback.tsx',
+      'profile.tsx',
+    ]) {
       expect(scanned).not.toContain(`src/routes/${file}`)
     }
     expect(scanned.filter((f) => f.includes('.test.'))).toEqual([])

@@ -1,5 +1,7 @@
 // No CONTRACT_GAPs: accountSession exports and test notes are fully specified
-// in the Interface Contract (module: accountSession).
+// in the Interface Contract (module: accountSession), including the mapping
+// rule for name / avatarUrl (full_name, else name; avatar_url, else picture;
+// only strings with non-whitespace content count).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
@@ -52,6 +54,21 @@ const SESSION = {
   error: null,
 }
 
+function sessionWithMetadata(userMetadata?: unknown) {
+  return {
+    data: {
+      session: {
+        user: {
+          id: 'user-1',
+          email: 'ann@example.com',
+          ...(userMetadata === undefined ? {} : { user_metadata: userMetadata }),
+        },
+      },
+    },
+    error: null,
+  }
+}
+
 let client = new QueryClient()
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -80,6 +97,8 @@ describe('getAccountSession', () => {
     expect(await getAccountSession()).toEqual({
       userId: 'user-1',
       email: 'ann@example.com',
+      name: null,
+      avatarUrl: null,
     })
   })
 
@@ -92,6 +111,8 @@ describe('getAccountSession', () => {
     expect(await getAccountSession()).toEqual({
       userId: 'user-2',
       email: 'bob@example.com',
+      name: null,
+      avatarUrl: null,
     })
   })
 
@@ -113,6 +134,148 @@ describe('getAccountSession', () => {
     })
 
     expect(await getAccountSession()).toBeNull()
+  })
+})
+
+describe('getAccountSession name and avatar from user_metadata', () => {
+  it('reads full_name and avatar_url', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        full_name: 'Ann Example',
+        avatar_url: 'https://img.example.com/ann.png',
+      }),
+    )
+
+    const session = await getAccountSession()
+
+    expect(session?.name).toBe('Ann Example')
+    expect(session?.avatarUrl).toBe('https://img.example.com/ann.png')
+  })
+
+  it('maps different metadata to different values', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        full_name: 'Bob Sample',
+        avatar_url: 'https://img.example.com/bob.png',
+      }),
+    )
+
+    const session = await getAccountSession()
+
+    expect(session?.name).toBe('Bob Sample')
+    expect(session?.avatarUrl).toBe('https://img.example.com/bob.png')
+    expect(session?.name).not.toBe('Ann Example')
+  })
+
+  it('falls back to name when full_name is missing', async () => {
+    getSession.mockResolvedValue(sessionWithMetadata({ name: 'Only Name' }))
+
+    expect((await getAccountSession())?.name).toBe('Only Name')
+  })
+
+  it.each([
+    ['empty', ''],
+    ['whitespace', '   '],
+    ['a number', 42],
+    ['an object', { first: 'Ann' }],
+    ['null', null],
+  ])('falls back to name when full_name is %s', async (_label, bad) => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({ full_name: bad, name: 'Fallback Name' }),
+    )
+
+    expect((await getAccountSession())?.name).toBe('Fallback Name')
+  })
+
+  it('prefers full_name over name when both are valid', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({ full_name: 'Full Name', name: 'Short' }),
+    )
+
+    expect((await getAccountSession())?.name).toBe('Full Name')
+  })
+
+  it('falls back to picture when avatar_url is missing', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({ picture: 'https://img.example.com/pic.png' }),
+    )
+
+    expect((await getAccountSession())?.avatarUrl).toBe(
+      'https://img.example.com/pic.png',
+    )
+  })
+
+  it.each([
+    ['empty', ''],
+    ['whitespace', '   '],
+    ['a number', 7],
+    ['an object', { url: 'x' }],
+  ])('falls back to picture when avatar_url is %s', async (_label, bad) => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        avatar_url: bad,
+        picture: 'https://img.example.com/pic.png',
+      }),
+    )
+
+    expect((await getAccountSession())?.avatarUrl).toBe(
+      'https://img.example.com/pic.png',
+    )
+  })
+
+  it('prefers avatar_url over picture when both are valid', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        avatar_url: 'https://img.example.com/a.png',
+        picture: 'https://img.example.com/b.png',
+      }),
+    )
+
+    expect((await getAccountSession())?.avatarUrl).toBe(
+      'https://img.example.com/a.png',
+    )
+  })
+
+  it.each([
+    ['empty strings', { full_name: '', name: '', avatar_url: '', picture: '' }],
+    [
+      'whitespace strings',
+      { full_name: '  ', name: ' ', avatar_url: ' ', picture: '   ' },
+    ],
+    [
+      'non-strings',
+      { full_name: 1, name: {}, avatar_url: [], picture: true },
+    ],
+    ['an empty object', {}],
+  ])('gives null name and avatarUrl for %s', async (_label, metadata) => {
+    getSession.mockResolvedValue(sessionWithMetadata(metadata))
+
+    const session = await getAccountSession()
+
+    expect(session).toEqual({
+      userId: 'user-1',
+      email: 'ann@example.com',
+      name: null,
+      avatarUrl: null,
+    })
+  })
+
+  it('gives null name and avatarUrl when user_metadata is missing', async () => {
+    getSession.mockResolvedValue(sessionWithMetadata())
+
+    const session = await getAccountSession()
+
+    expect(session?.name).toBeNull()
+    expect(session?.avatarUrl).toBeNull()
+    expect(session?.userId).toBe('user-1')
+  })
+
+  it('returns valid strings as they are, without trimming', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({ full_name: ' Ann Example ' }),
+    )
+
+    expect((await getAccountSession())?.name).toBe(' Ann Example ')
   })
 })
 
@@ -149,6 +312,8 @@ describe('useAccountSession', () => {
       expect(result.current).toEqual({
         userId: 'user-1',
         email: 'ann@example.com',
+        name: null,
+        avatarUrl: null,
       })
     })
   })
