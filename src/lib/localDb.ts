@@ -128,6 +128,7 @@ export {
   undeleteExpense,
   updateCategory,
   updateExpense,
+  updateIncome,
   updateIncomeCategory,
   updateRecurring,
   updateSyncedSettings,

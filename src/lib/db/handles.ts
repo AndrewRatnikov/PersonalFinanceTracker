@@ -23,7 +23,7 @@ import {
   updateCategoryIn,
   updateIncomeCategoryIn,
 } from './categories'
-import { addIncomeIn, deleteIncomeIn, getAllIncomeIn } from './income'
+import { addIncomeIn, deleteIncomeIn, getAllIncomeIn, updateIncomeIn } from './income'
 import { deleteBudgetIn, getAllBudgetsIn, upsertBudgetIn } from './budgets'
 import {
   applyEntryConversionsIn,
@@ -96,6 +96,7 @@ import type {
   undeleteExpense,
   updateCategory,
   updateExpense,
+  updateIncome,
   updateIncomeCategory,
   updateRecurring,
   updateSyncedSettings,
@@ -126,6 +127,7 @@ export interface SpaceDb {
   ensureIncomeCategories: typeof ensureIncomeCategories
   getAllIncome: typeof getAllIncome
   addIncome: typeof addIncome
+  updateIncome: typeof updateIncome
   deleteIncome: typeof deleteIncome
   getAllBudgets: typeof getAllBudgets
   upsertBudget: typeof upsertBudget
@@ -176,6 +178,7 @@ function buildSpaceDb(ctx: SpaceCtx): SpaceDb {
     ensureIncomeCategories: (lang) => ensureIncomeCategoriesIn(ctx, lang),
     getAllIncome: () => getAllIncomeIn(ctx),
     addIncome: (input) => addIncomeIn(ctx, input),
+    updateIncome: (id, patch) => updateIncomeIn(ctx, id, patch),
     deleteIncome: (id) => deleteIncomeIn(ctx, id),
     getAllBudgets: () => getAllBudgetsIn(ctx),
     upsertBudget: (input) => upsertBudgetIn(ctx, input),
