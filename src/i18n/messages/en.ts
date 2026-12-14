@@ -1074,6 +1074,7 @@ export const en = {
       categoryRequired: 'Category is required',
       dateRequired: 'Date is required',
       invalidDate: 'Invalid date',
+      futureDate: "Date can't be in the future",
       intervalRange: 'Interval must be a whole number from 1 to 365',
       wholeNumber: 'Must be a whole number',
       atLeastOne: 'Must be at least 1',
