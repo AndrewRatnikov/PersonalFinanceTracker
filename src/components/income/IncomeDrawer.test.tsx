@@ -165,13 +165,14 @@ describe('IncomeDrawer: shell (add mode)', () => {
     )
   })
 
-  it('has the income fields, Repeat, Save and Cancel, and no date field', () => {
+  it('has the income fields, the date, Repeat, Save and Cancel', () => {
     renderDrawer()
 
     for (const id of [
       'income-drawer-amount',
       'income-drawer-currency',
       'income-drawer-category-group',
+      'income-drawer-date',
       'income-drawer-description',
       'income-drawer-repeat',
       'income-drawer-save',
@@ -179,7 +180,6 @@ describe('IncomeDrawer: shell (add mode)', () => {
     ]) {
       expect(screen.getByTestId(id), id).toBeTruthy()
     }
-    expect(document.querySelector('input[type="date"]')).toBeNull()
     expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull()
   })
 
