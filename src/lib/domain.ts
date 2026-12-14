@@ -242,13 +242,18 @@ export interface UpdateExpenseInput {
   paidBy?: string
 }
 
-/** An edit never changes the date or who received the income. */
+/**
+ * An edit never changes who received the income; `createdAt` moves the
+ * entry to another date.
+ */
 export interface UpdateIncomeInput {
   amount?: number
   currency?: Currency
   categoryId?: string
   /** '' clears the description (stored as null). */
   description?: string
+  /** ISO timestamp: moves the entry to this date. */
+  createdAt?: string
 }
 
 // ── Recurring items (storage key `recurring`) ────────────────────────────────

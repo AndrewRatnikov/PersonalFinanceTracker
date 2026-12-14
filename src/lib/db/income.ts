@@ -91,6 +91,11 @@ export async function updateIncomeIn(
     }
     const existing = income[index]
 
+    const createdAt = patch.createdAt ?? existing.createdAt
+    if (isNaN(new Date(createdAt).getTime())) {
+      throw new Error(`updateIncome: invalid createdAt "${createdAt}"`)
+    }
+
     if (patch.categoryId !== undefined) {
       const categories = await liveCategories(ctx, 'incomeCategories')
       if (!categories.some((c) => c.id === patch.categoryId)) {
@@ -105,15 +110,15 @@ export async function updateIncomeIn(
           : patch.description
         : existing.description
 
-    // Built from scratch: the legacy `source` is never written by updates,
-    // and the date never changes.
+    // Built from scratch: the legacy `source` is never written by updates.
+    // The date (`createdAt`) is kept unless the patch moves it.
     const updated: IncomeEntry = {
       id: existing.id,
       categoryId: patch.categoryId ?? existing.categoryId,
       amount: patch.amount ?? existing.amount,
       currency: patch.currency ?? existing.currency,
       description,
-      createdAt: existing.createdAt,
+      createdAt,
       updatedAt: nowIso(),
     }
     // A generated record keeps its idempotency key (recurringId + occurrenceDate).
@@ -123,11 +128,13 @@ export async function updateIncomeIn(
     if (existing.occurrenceDate !== undefined) {
       updated.occurrenceDate = existing.occurrenceDate
     }
-    // The conversion stays while amount and currency are unchanged; otherwise
-    // it is the identity (in the main currency) or dropped (pending). A manual
-    // rate stays unless the currency changed.
+    // The conversion stays while amount, currency and date are unchanged;
+    // otherwise it is the identity (in the main currency) or dropped
+    // (pending). A manual rate stays unless the currency changed.
     const sameMoney =
-      updated.amount === existing.amount && updated.currency === existing.currency
+      updated.amount === existing.amount &&
+      updated.currency === existing.currency &&
+      updated.createdAt === existing.createdAt
     const conversion = sameMoney ? existing.conversion : conversionOnSave(updated, main)
     if (conversion !== undefined) updated.conversion = conversion
     if (existing.manualRate !== undefined && updated.currency === existing.currency) {
