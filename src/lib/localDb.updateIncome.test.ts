@@ -1,5 +1,6 @@
-// No CONTRACT_GAPs: the `updateIncome` contract (signature, rules, errors) is
-// fully specified in the Interface Contract (function: updateIncome).
+// No CONTRACT_GAPs: the `updateIncome` contract (signature, rules, errors, and
+// the new `createdAt` patch field) is fully specified in the Interface Contract
+// (function: updateIncome / updateIncomeIn).
 //
 // Integration style (as localDb.update.test.ts / localDb.readOnly.test.ts): real
 // crypto and real localDb, idb-keyval backed by a Map. The main currency is the
@@ -61,6 +62,8 @@ vi.mock('@/lib/accountSession', () => ({ getAccountSession: vi.fn() }))
 const T0 = '2026-10-30T09:00:00.000Z'
 const T1 = '2026-11-02T10:30:00.000Z'
 const MARCH = '2026-03-15T12:00:00.000Z'
+const MAY = '2026-05-20T12:00:00.000Z'
+const JUNE = '2026-06-11T12:00:00.000Z'
 
 let dek: CryptoKey
 
@@ -153,7 +156,7 @@ describe('localDb.updateIncome: patching fields', () => {
     expect(updated.description).toBe('March')
   })
 
-  it('never changes createdAt, and stamps updatedAt with now', async () => {
+  it('keeps createdAt when it is omitted, and stamps updatedAt with now', async () => {
     const salary = await addIncomeCategory({ name: 'Salary' })
     const created = await addIncome({
       categoryId: salary.id,
@@ -168,6 +171,45 @@ describe('localDb.updateIncome: patching fields', () => {
     expect(updated.createdAt).toBe(MARCH)
     expect(updated.updatedAt).toBe(T1)
     expect(updated.updatedAt).not.toBe(T0)
+    const [stored] = await getAllIncome()
+    expect(stored.createdAt).toBe(MARCH)
+  })
+
+  it('stores a given createdAt as is and stamps updatedAt with now', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({
+      categoryId: salary.id,
+      amount: 100,
+      currency: 'UAH',
+      createdAt: MARCH,
+    })
+    vi.setSystemTime(new Date(T1))
+
+    const updated = await updateIncome(created.id, { createdAt: MAY })
+
+    expect(updated.createdAt).toBe(MAY)
+    expect(updated.createdAt).not.toBe(MARCH)
+    expect(updated.updatedAt).toBe(T1)
+    const [stored] = await getAllIncome()
+    expect(stored.createdAt).toBe(MAY)
+    expect(stored.amount).toBe(100)
+  })
+
+  it('a different createdAt gives a different stored date', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({
+      categoryId: salary.id,
+      amount: 100,
+      currency: 'UAH',
+      createdAt: MARCH,
+    })
+
+    const first = await updateIncome(created.id, { createdAt: MAY })
+    const second = await updateIncome(created.id, { createdAt: JUNE })
+
+    expect(first.createdAt).toBe(MAY)
+    expect(second.createdAt).toBe(JUNE)
+    expect((await getAllIncome())[0].createdAt).toBe(JUNE)
   })
 
   it('stores an empty-string description as null and keeps one that is omitted', async () => {
@@ -214,6 +256,30 @@ describe('localDb.updateIncome: patching fields', () => {
     ).toEqual(['income', 'meta:sync'])
   })
 
+  it('a date change alone gives exactly one new rev and only touches income and meta:sync', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({
+      categoryId: salary.id,
+      amount: 100,
+      currency: 'UAH',
+      createdAt: MARCH,
+    })
+    const before = await getLocalRev()
+    const snap = snapshot()
+
+    await updateIncome(created.id, { createdAt: MAY })
+
+    expect(await getLocalRev()).toBe(before + 1)
+    const stored = (await readRaw('income')).find((e) => e.id === created.id)
+    expect(stored?.createdAt).toBe(MAY)
+    expect(stored?.rev).toBe(before + 1)
+    expect(
+      changedKeys(snap)
+        .filter((k) => k !== 'meta:settings')
+        .sort(),
+    ).toEqual(['income', 'meta:sync'])
+  })
+
   it('keeps recurringId and occurrenceDate of a generated entry', async () => {
     const salary = await addIncomeCategory({ name: 'Salary' })
     const created = await addRepeatingIncome(
@@ -229,9 +295,38 @@ describe('localDb.updateIncome: patching fields', () => {
     expect(stored?.recurringId).toBe(created.recurringId)
     expect(stored?.occurrenceDate).toBe(created.occurrenceDate)
   })
+
+  it('keeps recurringId and occurrenceDate of a generated entry when its date changes', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addRepeatingIncome(
+      { categoryId: salary.id, amount: 100, currency: 'UAH' },
+      'month',
+    )
+    expect(created.recurringId).toBeTruthy()
+    expect(created.occurrenceDate).toBeTruthy()
+
+    const updated = await updateIncome(created.id, { createdAt: MAY })
+
+    expect(updated.createdAt).toBe(MAY)
+    expect(updated.createdAt).not.toBe(created.createdAt)
+    expect(updated.recurringId).toBe(created.recurringId)
+    expect(updated.occurrenceDate).toBe(created.occurrenceDate)
+    const stored = (await getAllIncome()).find((e) => e.id === created.id)
+    expect(stored?.createdAt).toBe(MAY)
+    expect(stored?.recurringId).toBe(created.recurringId)
+    expect(stored?.occurrenceDate).toBe(created.occurrenceDate)
+  })
 })
 
 describe('localDb.updateIncome: conversion', () => {
+  const conversionFor = (rateDate: string) => ({
+    mainCurrency: 'UAH' as const,
+    rate: 45,
+    mainAmount: 4500,
+    rateDate,
+    source: 'nbu' as const,
+  })
+
   it('recomputes the identity conversion when the amount of a main-currency entry changes', async () => {
     const salary = await addIncomeCategory({ name: 'Salary' })
     const created = await addIncome({ categoryId: salary.id, amount: 100, currency: 'UAH' })
@@ -271,6 +366,30 @@ describe('localDb.updateIncome: conversion', () => {
     expect(updated.conversion).toEqual(conversion)
   })
 
+  it('keeps the stored conversion when amount, currency and createdAt are all unchanged', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({
+      categoryId: salary.id,
+      amount: 100,
+      currency: 'EUR',
+      createdAt: MARCH,
+    })
+    const conversion = conversionFor('2026-03-15')
+    await applyEntryConversions('income', 'UAH', [
+      { id: created.id, amount: 100, currency: 'EUR', createdAt: MARCH, conversion },
+    ])
+
+    const updated = await updateIncome(created.id, {
+      amount: 100,
+      currency: 'EUR',
+      createdAt: MARCH,
+      description: 'same money, same day',
+    })
+
+    expect(updated.conversion).toEqual(conversion)
+    expect(updated.createdAt).toBe(MARCH)
+  })
+
   it('drops the stored conversion (rate pending) when the amount of a foreign entry changes', async () => {
     const salary = await addIncomeCategory({ name: 'Salary' })
     const created = await addIncome({
@@ -298,6 +417,53 @@ describe('localDb.updateIncome: conversion', () => {
     const updated = await updateIncome(created.id, { amount: 200 })
 
     expect(updated.conversion).toBeUndefined()
+  })
+
+  it('drops the stored conversion (rate pending) when only the date of a foreign entry changes', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({
+      categoryId: salary.id,
+      amount: 100,
+      currency: 'EUR',
+      createdAt: MARCH,
+    })
+    await applyEntryConversions('income', 'UAH', [
+      {
+        id: created.id,
+        amount: 100,
+        currency: 'EUR',
+        createdAt: MARCH,
+        conversion: conversionFor('2026-03-15'),
+      },
+    ])
+    expect((await getAllIncome())[0].conversion).toBeDefined()
+
+    const updated = await updateIncome(created.id, { createdAt: MAY })
+
+    expect(updated.createdAt).toBe(MAY)
+    expect(updated.conversion).toBeUndefined()
+    expect(updated.amount).toBe(100)
+    expect(updated.currency).toBe('EUR')
+    expect((await getAllIncome())[0].conversion).toBeUndefined()
+  })
+
+  it('a date change on a main-currency entry gives the identity conversion with the new rateDate', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({
+      categoryId: salary.id,
+      amount: 100,
+      currency: 'UAH',
+      createdAt: MARCH,
+    })
+
+    const moved = await updateIncome(created.id, { createdAt: MAY })
+    const movedAgain = await updateIncome(created.id, { createdAt: JUNE })
+
+    expect(moved.conversion?.mainCurrency).toBe('UAH')
+    expect(moved.conversion?.mainAmount).toBe(100)
+    expect(moved.conversion?.rateDate).toBe('2026-05-20')
+    expect(movedAgain.conversion?.rateDate).toBe('2026-06-11')
+    expect(movedAgain.conversion?.rateDate).not.toBe(moved.conversion?.rateDate)
   })
 
   it('a foreign entry changed to the main currency gets the identity conversion', async () => {
@@ -347,6 +513,44 @@ describe('localDb.updateIncome: errors write nothing', () => {
     expect(changedKeys(before)).toEqual([])
     expect((await getAllIncome())[0].categoryId).toBe(salary.id)
   })
+
+  it('rejects an unparseable createdAt with the invalid createdAt message and writes nothing', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({
+      categoryId: salary.id,
+      amount: 1,
+      currency: 'UAH',
+      createdAt: MARCH,
+    })
+    const before = snapshot()
+
+    const error = await reason(updateIncome(created.id, { amount: 9, createdAt: 'not-a-date' }))
+
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toBe('updateIncome: invalid createdAt "not-a-date"')
+    expect(changedKeys(before)).toEqual([])
+    const [stored] = await getAllIncome()
+    expect(stored.createdAt).toBe(MARCH)
+    expect(stored.amount).toBe(1)
+  })
+
+  it('rejects an empty createdAt and writes nothing', async () => {
+    const salary = await addIncomeCategory({ name: 'Salary' })
+    const created = await addIncome({
+      categoryId: salary.id,
+      amount: 1,
+      currency: 'UAH',
+      createdAt: MARCH,
+    })
+    const before = snapshot()
+
+    const error = await reason(updateIncome(created.id, { createdAt: '' }))
+
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toBe('updateIncome: invalid createdAt ""')
+    expect(changedKeys(before)).toEqual([])
+    expect((await getAllIncome())[0].createdAt).toBe(MARCH)
+  })
 })
 
 describe('localDb.updateIncome in a Family space', () => {
@@ -374,6 +578,17 @@ describe('localDb.updateIncome in a Family space', () => {
     expect(updated.createdBy).toBe(created.createdBy)
     expect(updated.updatedBy).toBeTruthy()
     expect(updated.createdAt).toBe(MARCH)
+  })
+
+  it('a date change keeps who received it and who created it', async () => {
+    const { db, created } = await familyIncome()
+
+    const updated = await db.updateIncome(created.id, { createdAt: MAY })
+
+    expect(updated.createdAt).toBe(MAY)
+    expect(updated.paidBy).toBe(created.paidBy)
+    expect(updated.createdBy).toBe(created.createdBy)
+    expect(updated.updatedBy).toBeTruthy()
   })
 
   it('throws SpaceReadOnlyError in a read-only Family copy and writes nothing', async () => {

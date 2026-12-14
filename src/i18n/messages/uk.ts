@@ -1111,6 +1111,7 @@ export const uk: LocalizedMessages = {
       categoryRequired: 'Виберіть категорію',
       dateRequired: 'Вкажіть дату',
       invalidDate: 'Недійсна дата',
+      futureDate: 'Дата не може бути в майбутньому',
       intervalRange: 'Інтервал має бути цілим числом від 1 до 365',
       wholeNumber: 'Має бути цілим числом',
       atLeastOne: 'Має бути щонайменше 1',

@@ -1,6 +1,6 @@
 # Editing income changes only amount, currency, category and description
 
-- **Status:** Accepted
+- **Status:** Superseded by [2026-12-14-income-edits-can-change-the-date](2026-12-14-income-edits-can-change-the-date.md)
 - **Date:** 2026-12-06
 - **Source:** orchestrator run `run_20261206_090258` (Income edit through the drawer; the user chose editing and keeping all add-time features, the field limits follow the PRD)
 - **Code:** `src/lib/db/income.ts`, `src/lib/domain.ts`, `src/lib/db/personal.ts`, `src/lib/db/handles.ts`, `src/lib/localDb.ts`

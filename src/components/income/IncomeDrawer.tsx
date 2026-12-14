@@ -1,4 +1,5 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
+import dayjs from 'dayjs'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -18,7 +19,11 @@ import { useT } from '@/i18n'
 import { errorMessage, validationMessage } from '@/i18n/errors'
 import { formatAmount } from '@/i18n/format'
 import { currencyForCategory } from '@/lib/categoryCurrency'
-import { parseDraftAmount } from '@/lib/expenseDraft'
+import {
+  buildCreatedAt,
+  createdAtForDate,
+  parseDraftAmount,
+} from '@/lib/expenseDraft'
 import { createIncomeSchema } from '@/lib/schemas'
 import { useSpaceDb } from '@/lib/spaces/react'
 import { useSpaceSwitch } from '@/lib/spaces/switcher'
@@ -93,9 +98,9 @@ function isOpenCombobox(target: EventTarget | null): boolean {
 
 /**
  * One drawer for adding and editing an income entry. It looks like the
- * expense drawer but holds only the income fields (no date). The form state
- * lives in an inner component inside SheetContent, so it starts fresh each
- * time the drawer opens.
+ * expense drawer: amount, currency, category, date and description (no
+ * expense-only extras). The form state lives in an inner component inside
+ * SheetContent, so it starts fresh each time the drawer opens.
  */
 export function IncomeDrawer(props: IncomeDrawerProps) {
   const { mode, open, onOpenChange } = props
@@ -131,7 +136,11 @@ export function IncomeDrawer(props: IncomeDrawerProps) {
 
 // ── The form ─────────────────────────────────────────────────────────────────
 
-type ErrorField = 'amount' | 'categoryId'
+type ErrorField = 'amount' | 'categoryId' | 'createdAt'
+
+function todayString(): string {
+  return dayjs().format('YYYY-MM-DD')
+}
 
 const LABEL_CLASS =
   'text-xs font-medium text-muted-foreground uppercase tracking-wider'
@@ -162,6 +171,7 @@ function collectErrors(
 const ERROR_TESTIDS: Record<ErrorField, string> = {
   amount: 'income-drawer-error-amount',
   categoryId: 'income-drawer-error-categoryId',
+  createdAt: 'income-drawer-error-createdAt',
 }
 
 function FieldError({
@@ -212,6 +222,12 @@ function IncomeDrawerForm({
   const [amount, setAmount] = useState(() => (record ? String(record.amount) : ''))
   const [description, setDescription] = useState(() => record?.description ?? '')
   const [repeat, setRepeat] = useState<QuickRepeat>('none')
+  // Date: today in add mode, the entry's local date in edit mode. Repeat on
+  // locks it to today (repeating entries start today).
+  const [today] = useState(todayString)
+  const initialDate = record ? dayjs(record.createdAt).format('YYYY-MM-DD') : today
+  const [date, setDate] = useState(initialDate)
+  const repeating = !isEdit && repeat !== 'none'
   const [errors, setErrors] = useState<Partial<Record<ErrorField, string>>>({})
 
   // Category: a chosen id, else the first category. Derived, so categories
@@ -298,6 +314,11 @@ function IncomeDrawerForm({
     if (!currencyTapped) setChosenCurrency(null)
   }
 
+  const changeRepeat = (next: QuickRepeat) => {
+    setRepeat(next)
+    if (next !== 'none') setDate(today)
+  }
+
   const tapCurrency = (code: Currency) => {
     setChosenCurrency(code)
     setCurrencyTapped(true)
@@ -348,28 +369,47 @@ function IncomeDrawerForm({
       currency,
       description: trimmed || undefined,
     })
-    if (!result.success) {
-      setErrors(collectErrors(result.error.issues))
+    const found: Partial<Record<ErrorField, string>> = result.success
+      ? {}
+      : collectErrors(result.error.issues)
+    // The date is checked when it matters: a changed date in edit mode (an
+    // untouched one may be in the future, e.g. from sync), any non-repeating
+    // date in add mode.
+    const dateChanged = date !== initialDate
+    if (isEdit ? dateChanged : !repeating) {
+      if (date === '') found.createdAt = 'errors.validation.dateRequired'
+      else if (!dayjs(date).isValid()) found.createdAt = 'errors.validation.invalidDate'
+      else if (date > today) found.createdAt = 'errors.validation.futureDate'
+    }
+    if (!result.success || found.createdAt) {
+      setErrors(found)
       return
     }
     setErrors({})
 
     if (record) {
+      const patch: UpdateIncomeInput = {
+        amount: result.data.amount,
+        currency: result.data.currency,
+        categoryId: result.data.categoryId,
+        // An empty string clears the stored description.
+        description: trimmed,
+      }
+      // Only a changed date moves the entry; the original time of day stays.
+      if (dateChanged) {
+        patch.createdAt = buildCreatedAt(date, initialDate, record.createdAt)
+      }
       busyRef.current = true
-      updateMutation.mutate({
-        id: record.id,
-        patch: {
-          amount: result.data.amount,
-          currency: result.data.currency,
-          categoryId: result.data.categoryId,
-          // An empty string clears the stored description.
-          description: trimmed,
-        },
-      })
+      updateMutation.mutate({ id: record.id, patch })
       return
     }
 
     const input: CreateIncomeInput = { ...result.data }
+    // Today sends no createdAt (stamped now); repeating entries start today.
+    if (!repeating) {
+      const createdAt = createdAtForDate(date, todayString())
+      if (createdAt !== undefined) input.createdAt = createdAt
+    }
     // Family only; Personal input never gets a paidBy key.
     if (showPaidBy && payer !== '') input.paidBy = payer
     busyRef.current = true
@@ -483,6 +523,33 @@ function IncomeDrawerForm({
           <FieldError field="categoryId" errors={errors} />
         </div>
 
+        {/* Date */}
+        <div className="space-y-2">
+          <Label htmlFor="income-drawer-date" className={LABEL_CLASS}>
+            {t('common.date')}
+          </Label>
+          <Input
+            id="income-drawer-date"
+            data-testid="income-drawer-date"
+            type="date"
+            value={date}
+            max={today}
+            onChange={(e) => setDate(e.target.value)}
+            disabled={repeating}
+            aria-invalid={errors.createdAt ? true : undefined}
+            className="h-11 sm:h-10"
+          />
+          {repeating && (
+            <p
+              data-testid="income-drawer-repeat-hint"
+              className="text-xs text-muted-foreground"
+            >
+              {t('drawer.repeatStartsToday')}
+            </p>
+          )}
+          <FieldError field="createdAt" errors={errors} />
+        </div>
+
         {/* Description */}
         <div className="space-y-2">
           <Label htmlFor="income-drawer-description" className={LABEL_CLASS}>
@@ -528,7 +595,7 @@ function IncomeDrawerForm({
               id="income-drawer-repeat"
               data-testid="income-drawer-repeat"
               value={repeat}
-              onChange={(e) => setRepeat(e.target.value as QuickRepeat)}
+              onChange={(e) => changeRepeat(e.target.value as QuickRepeat)}
               className={SELECT_CLASS}
             >
               {REPEAT_OPTIONS.map((o) => (

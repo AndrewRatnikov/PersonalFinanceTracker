@@ -165,10 +165,10 @@ describe('IncomeDrawer edit mode: shell and prefill', () => {
     expect(screen.queryByTestId('paid-by-select')).toBeNull()
   })
 
-  it('has no date field and still has Save and Cancel', () => {
+  it('has a date field and still has Save and Cancel', () => {
     renderEdit()
 
-    expect(document.querySelector('input[type="date"]')).toBeNull()
+    expect(screen.getByTestId<HTMLInputElement>('income-drawer-date').type).toBe('date')
     expect(screen.getByTestId('income-drawer-save')).toBeTruthy()
     expect(screen.getByTestId('income-drawer-cancel')).toBeTruthy()
   })
