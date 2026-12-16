@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
+import { setLang } from '@/i18n/core'
 import { useAccountsVisible } from '@/lib/accountSession'
 import { lockVault } from '@/lib/vault'
 import {
@@ -65,6 +66,7 @@ function renderHeader() {
 beforeEach(() => {
   vi.resetAllMocks()
   client = new QueryClient()
+  setLang('en', { persist: false })
   vi.mocked(useAccountsVisible).mockReturnValue(false)
   setVaultPhase('checking')
   cancelCreateVault()
