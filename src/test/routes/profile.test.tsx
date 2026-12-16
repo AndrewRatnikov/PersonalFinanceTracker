@@ -29,7 +29,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ComponentType } from 'react'
+import type { RouteComponent } from '@tanstack/react-router'
 import type * as VaultModule from '@/lib/vault'
 
 import { setLang } from '@/i18n/core'
@@ -121,7 +121,8 @@ const settingsValidateSearch = SettingsRoute.options
   .validateSearch as unknown as (
   search: Record<string, unknown>,
 ) => Record<string, unknown>
-const SettingsPage = SettingsRoute.options.component as unknown as ComponentType
+const SettingsPage = SettingsRoute.options
+  .component as unknown as RouteComponent
 
 function makeRouter(initialPath: string) {
   const rootRoute = createRootRoute({
