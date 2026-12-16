@@ -5,9 +5,13 @@
 // into the href; the original "Sign in link goes to /login" case checks the
 // path and the redirect parameter separately. AccountSession now has required
 // name and avatarUrl fields, so every signed-in fixture sets them.
+// Account-review-fixes run: AccountIdentity retries the avatar after the window
+// `online` event (failedSrc reset) and removes that listener on unmount. The
+// language is pinned to English because the tab renders text.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -20,6 +24,7 @@ import type { ReactNode } from 'react'
 import type * as Entitlements from '@/lib/cloud/entitlements'
 
 import type { SyncStatus } from '@/lib/cloud/types'
+import { setLang } from '@/i18n/core'
 import { signOutAccount, useAccountSession } from '@/lib/accountSession'
 import { useSyncStatus } from '@/lib/cloud/entitlements'
 import { AccountTab } from '@/components/settings/AccountTab'
@@ -103,6 +108,7 @@ const FREE_STATUS = syncStatus({
 
 beforeEach(() => {
   vi.resetAllMocks()
+  setLang('en', { persist: false })
   client = new QueryClient()
   vi.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined)
   vi.mocked(signOutAccount).mockResolvedValue(undefined)
@@ -324,6 +330,171 @@ describe('AccountTab identity row (name and avatar)', () => {
     expect(screen.getByTestId('account-sign-out-btn')).toBeTruthy()
     expect(screen.getByTestId('delete-account-btn')).toBeTruthy()
     expect(screen.getByTestId('account-legal-links')).toBeTruthy()
+  })
+})
+
+describe('AccountTab avatar retry after reconnecting', () => {
+  const ANN = {
+    userId: 'user-1',
+    email: 'ann@example.com',
+    name: 'Ann Example',
+    avatarUrl: 'https://img.example.com/ann.png',
+  }
+
+  function goOnline() {
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+  }
+
+  it('shows the avatar again, with the same src, after an online event', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+    fireEvent.error(screen.getByTestId('account-avatar'))
+    expect(screen.getByTestId('account-avatar-fallback')).toBeTruthy()
+    expect(screen.queryByTestId('account-avatar')).toBeNull()
+
+    goOnline()
+
+    const img = screen.getByTestId<HTMLImageElement>('account-avatar')
+    expect(img.getAttribute('src')).toBe('https://img.example.com/ann.png')
+    expect(screen.queryByTestId('account-avatar-fallback')).toBeNull()
+  })
+
+  it('retries the URL of the current session, not a fixed one', () => {
+    vi.mocked(useAccountSession).mockReturnValue({
+      ...ANN,
+      avatarUrl: 'https://img.example.com/bob.png',
+    })
+    renderTab()
+    fireEvent.error(screen.getByTestId('account-avatar'))
+
+    goOnline()
+
+    const img = screen.getByTestId<HTMLImageElement>('account-avatar')
+    expect(img.getAttribute('src')).toBe('https://img.example.com/bob.png')
+    expect(img.getAttribute('src')).not.toBe('https://img.example.com/ann.png')
+  })
+
+  it('shows the fallback again when the image fails a second time', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+    fireEvent.error(screen.getByTestId('account-avatar'))
+    goOnline()
+    expect(screen.getByTestId('account-avatar')).toBeTruthy()
+
+    fireEvent.error(screen.getByTestId('account-avatar'))
+
+    expect(screen.queryByTestId('account-avatar')).toBeNull()
+    expect(screen.getByTestId('account-avatar-fallback')).toBeTruthy()
+  })
+
+  it('makes one new attempt per online event', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+
+    fireEvent.error(screen.getByTestId('account-avatar'))
+    goOnline()
+    expect(screen.getByTestId('account-avatar')).toBeTruthy()
+    fireEvent.error(screen.getByTestId('account-avatar'))
+    expect(screen.getByTestId('account-avatar-fallback')).toBeTruthy()
+
+    // No timer or poll brings the image back by itself.
+    expect(screen.queryByTestId('account-avatar')).toBeNull()
+
+    goOnline()
+    expect(screen.getByTestId('account-avatar')).toBeTruthy()
+    expect(screen.queryByTestId('account-avatar-fallback')).toBeNull()
+  })
+
+  it('does nothing visible on an online event while the avatar loads fine', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    renderTab()
+
+    goOnline()
+
+    expect(screen.getByTestId('account-avatar')).toBeTruthy()
+    expect(screen.queryByTestId('account-avatar-fallback')).toBeNull()
+  })
+
+  it('keeps the fallback when there is no avatar URL, online event or not', () => {
+    vi.mocked(useAccountSession).mockReturnValue({ ...ANN, avatarUrl: null })
+    renderTab()
+
+    goOnline()
+
+    expect(screen.getByTestId('account-avatar-fallback')).toBeTruthy()
+    expect(screen.queryByTestId('account-avatar')).toBeNull()
+  })
+
+  it('adds an online listener and removes the very same function on unmount', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    const addSpy = vi.spyOn(window, 'addEventListener')
+    const removeSpy = vi.spyOn(window, 'removeEventListener')
+    try {
+      const { unmount } = renderTab()
+
+      const added = addSpy.mock.calls.filter(([type]) => type === 'online')
+      expect(added.length).toBeGreaterThanOrEqual(1)
+      for (const [, handler] of added) expect(typeof handler).toBe('function')
+      expect(
+        removeSpy.mock.calls.filter(([type]) => type === 'online'),
+      ).toHaveLength(0)
+
+      unmount()
+
+      const removed = removeSpy.mock.calls
+        .filter(([type]) => type === 'online')
+        .map(([, handler]) => handler)
+      expect(removed).toHaveLength(added.length)
+      for (const [, handler] of added) expect(removed).toContain(handler)
+    } finally {
+      addSpy.mockRestore()
+      removeSpy.mockRestore()
+    }
+  })
+
+  it('does not throw or warn when online fires after unmount', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { unmount } = renderTab()
+      fireEvent.error(screen.getByTestId('account-avatar'))
+      unmount()
+
+      expect(() => {
+        window.dispatchEvent(new Event('online'))
+      }).not.toThrow()
+
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('account-avatar')).toBeNull()
+    } finally {
+      errorSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('starts no timers or intervals while retrying', () => {
+    vi.mocked(useAccountSession).mockReturnValue(ANN)
+    const timeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      renderTab()
+      const before = intervalSpy.mock.calls.length
+      fireEvent.error(screen.getByTestId('account-avatar'))
+      goOnline()
+
+      expect(screen.getByTestId('account-avatar')).toBeTruthy()
+      expect(intervalSpy.mock.calls.length).toBe(before)
+      expect(
+        timeoutSpy.mock.calls.filter(([, delay]) => typeof delay === 'number' && delay >= 1000),
+      ).toHaveLength(0)
+    } finally {
+      timeoutSpy.mockRestore()
+      intervalSpy.mockRestore()
+    }
   })
 })
 

@@ -1,6 +1,9 @@
 // No CONTRACT_GAPs: Header selectors, phases and mocks are fully specified in
 // the Interface Contract (component: Header). The Link mock serialises the
 // typed `search` into the href, as AccountTab.test.tsx's mock does.
+// Account-review-fixes run: the router mock gains a useRouterState stub that
+// applies `select` to a fixed location (/, no search), because the menu's
+// Settings item reads the location with it. Harness only, no assertion changes.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -36,6 +39,13 @@ vi.mock('@tanstack/react-router', () => ({
       {children}
     </a>
   ),
+  useRouterState: ({
+    select,
+  }: {
+    select: (state: {
+      location: { pathname: string; search: Record<string, unknown> }
+    }) => unknown
+  }) => select({ location: { pathname: '/', search: {} } }),
 }))
 
 vi.mock('@/lib/accountSession', () => ({ useAccountsVisible: vi.fn() }))

@@ -26,6 +26,9 @@
 // drawer is opened through Route.useSearch (spied, empty by default). The
 // fixture items are all active and overdue (their next dates are in the past),
 // so the summary has no next payment and the Due badge shows on the Ask item.
+// Account-review-fixes run: the router mock gains a useRouterState stub (the
+// menu's Settings item reads the location with it; no RouterProvider is
+// mounted here). Harness only, no assertion changes.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -84,6 +87,7 @@ import { Route as TransactionsRoute } from '@/routes/transactions'
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof ReactRouter>()),
   useNavigate: () => vi.fn(),
+  useRouterState: () => false,
   Link: ({
     to,
     search,
