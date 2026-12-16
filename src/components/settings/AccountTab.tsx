@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Loader2, LogOut, Mail, UserRound } from 'lucide-react'
@@ -123,11 +123,18 @@ function PlanCard({ view }: { view: SyncStatusView }) {
 
 // Avatar, name and email of the signed-in account, all from the local session
 // (no network). A missing avatar or one that fails to load (e.g. offline)
-// shows the fallback icon.
+// shows the fallback icon until the connection is back.
 function AccountIdentity({ session }: { session: AccountSession }) {
   const { t } = useT()
-  // The URL whose image failed; a new URL tries again.
+  // The URL whose image failed; a new URL tries again, and so does each
+  // reconnect (window 'online'), with one new attempt per event.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
+
+  useEffect(() => {
+    const retry = () => setFailedSrc(null)
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [])
   const avatarUrl = session.avatarUrl
   const altName = session.name ?? session.email
 
