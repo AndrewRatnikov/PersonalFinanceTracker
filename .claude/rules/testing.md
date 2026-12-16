@@ -119,4 +119,9 @@ route's `beforeLoad` directly, catch the thrown redirect and assert
 where the navigation ends (path and search). Building a test router from the
 real routes' `beforeLoad` functions fails `tsc` with TS2719, because the
 route types don't match. Cast the `beforeLoad` functions, as
-`src/test/routes/profile.test.tsx` does.
+`src/test/routes/profile.test.tsx` does. Reusing a real route's page
+(`Route.options.component`) in such a router fails with TS2322
+(`ComponentType` is not assignable to `RouteComponent`): cast it
+`as unknown as RouteComponent` (type import from `@tanstack/react-router`),
+not to React's `ComponentType`. Vitest doesn't type-check, so only `tsc`
+catches either error.
