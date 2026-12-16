@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import {
   BarChart3,
   Home,
@@ -48,7 +48,12 @@ const NAV_LINKS: ReadonlyArray<NavLink> = [
     label: 'nav.recurring',
     testId: 'nav-link-recurring',
   },
-  { to: '/settings', icon: Settings, label: 'nav.settings' },
+  {
+    to: '/settings',
+    icon: Settings,
+    label: 'nav.settings',
+    testId: 'nav-link-settings',
+  },
 ]
 
 const HEADER_CLASS =
@@ -76,6 +81,33 @@ function scrollToHash(hash: string) {
     e.stopPropagation()
     el.scrollIntoView({ behavior: 'smooth' })
   }
+}
+
+// The menu's Settings item while the Account link is shown. On Settings ->
+// Account it matches exactly (path and search), so only Account is current
+// there; everywhere else it keeps the default matching.
+function SettingsMenuItem({ link, text }: { link: NavLink; text: string }) {
+  const onAccountSection = useRouterState({
+    select: (s) =>
+      s.location.pathname === '/settings' &&
+      (s.location.search as { tab?: unknown }).tab === 'account',
+  })
+  const Icon = link.icon
+
+  return (
+    <SheetClose asChild>
+      <Link
+        to={link.to}
+        data-testid={link.testId}
+        className={NAV_LINK_CLASS}
+        activeOptions={onAccountSection ? { exact: true } : undefined}
+        activeProps={{ className: NAV_LINK_ACTIVE_CLASS }}
+      >
+        <Icon className="h-5 w-5" />
+        <span>{text}</span>
+      </Link>
+    </SheetClose>
+  )
 }
 
 export default function Header() {
@@ -221,19 +253,25 @@ export default function Header() {
 
             <nav className="flex-1 p-4 overflow-y-auto flex flex-col gap-1">
               <SpaceSwitcher variant="nav" />
-              {NAV_LINKS.map(({ to, icon: Icon, label, testId }) => (
-                <SheetClose key={to} asChild>
-                  <Link
-                    to={to}
-                    data-testid={testId}
-                    className={NAV_LINK_CLASS}
-                    activeProps={{ className: NAV_LINK_ACTIVE_CLASS }}
-                  >
-                    <Icon className="h-5 w-5" />
-                    <span>{t(label)}</span>
-                  </Link>
-                </SheetClose>
-              ))}
+              {NAV_LINKS.map((link) => {
+                const { to, icon: Icon, label, testId } = link
+                if (to === '/settings' && accountsVisible) {
+                  return <SettingsMenuItem key={to} link={link} text={t(label)} />
+                }
+                return (
+                  <SheetClose key={to} asChild>
+                    <Link
+                      to={to}
+                      data-testid={testId}
+                      className={NAV_LINK_CLASS}
+                      activeProps={{ className: NAV_LINK_ACTIVE_CLASS }}
+                    >
+                      <Icon className="h-5 w-5" />
+                      <span>{t(label)}</span>
+                    </Link>
+                  </SheetClose>
+                )
+              })}
               {accountsVisible && (
                 <SheetClose asChild>
                   <Link

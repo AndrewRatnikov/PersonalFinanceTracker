@@ -2,6 +2,10 @@
 // in the Interface Contract (module: accountSession), including the mapping
 // rule for name / avatarUrl (full_name, else name; avatar_url, else picture;
 // only strings with non-whitespace content count).
+// Account-review-fixes run: avatarUrl is https only. The private helper
+// metaHttpsUrl is exercised through getAccountSession() only. A value counts
+// when it is a non-blank string that `new URL` parses with protocol https:, and
+// it is returned exactly as given (no trimming, no case change, not url.href).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
@@ -276,6 +280,161 @@ describe('getAccountSession name and avatar from user_metadata', () => {
     )
 
     expect((await getAccountSession())?.name).toBe(' Ann Example ')
+  })
+})
+
+describe('getAccountSession avatarUrl is https only', () => {
+  const REJECTED: Array<[string, unknown]> = [
+    ['an http URL', 'http://example.com/a.png'],
+    ['a javascript: URL', 'javascript:alert(1)'],
+    ['a data: URL', 'data:image/png;base64,AAAA'],
+    ['a relative path', '/avatar.png'],
+    ['text that is not a URL', 'not a url'],
+    ['an empty string', ''],
+    ['a blank string', '   '],
+    ['a number', 42],
+    ['an object', {}],
+  ]
+
+  it('returns a Google avatar URL unchanged, query-like tail included', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        avatar_url: 'https://lh3.googleusercontent.com/a/x=s96-c',
+      }),
+    )
+
+    expect((await getAccountSession())?.avatarUrl).toBe(
+      'https://lh3.googleusercontent.com/a/x=s96-c',
+    )
+  })
+
+  it('returns the original string, not the normalised url.href', async () => {
+    // new URL('https://Example.com').href is 'https://example.com/'.
+    getSession.mockResolvedValue(
+      sessionWithMetadata({ avatar_url: 'https://Example.com' }),
+    )
+
+    expect((await getAccountSession())?.avatarUrl).toBe('https://Example.com')
+  })
+
+  it.each(REJECTED)('gives null for %s as avatar_url', async (_label, bad) => {
+    getSession.mockResolvedValue(sessionWithMetadata({ avatar_url: bad }))
+
+    expect((await getAccountSession())?.avatarUrl).toBeNull()
+  })
+
+  it.each(REJECTED)(
+    'gives null for %s as both avatar_url and picture',
+    async (_label, bad) => {
+      getSession.mockResolvedValue(
+        sessionWithMetadata({ avatar_url: bad, picture: bad }),
+      )
+
+      expect((await getAccountSession())?.avatarUrl).toBeNull()
+    },
+  )
+
+  it.each(REJECTED)('gives null for %s as picture alone', async (_label, bad) => {
+    getSession.mockResolvedValue(sessionWithMetadata({ picture: bad }))
+
+    expect((await getAccountSession())?.avatarUrl).toBeNull()
+  })
+
+  it('keeps the rest of the session when the avatar is rejected', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        full_name: 'Ann Example',
+        avatar_url: 'javascript:alert(1)',
+      }),
+    )
+
+    expect(await getAccountSession()).toEqual({
+      userId: 'user-1',
+      email: 'ann@example.com',
+      name: 'Ann Example',
+      avatarUrl: null,
+    })
+  })
+
+  it('returns a whitespace-padded https URL exactly as given, untrimmed', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({ avatar_url: '  https://x.com/a.png  ' }),
+    )
+
+    expect((await getAccountSession())?.avatarUrl).toBe('  https://x.com/a.png  ')
+  })
+
+  it('returns an uppercase-scheme https URL exactly as given', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({ avatar_url: 'HTTPS://x.com/a.png' }),
+    )
+
+    expect((await getAccountSession())?.avatarUrl).toBe('HTTPS://x.com/a.png')
+  })
+
+  it.each(REJECTED)(
+    'falls back to a good picture when avatar_url is %s',
+    async (_label, bad) => {
+      getSession.mockResolvedValue(
+        sessionWithMetadata({
+          avatar_url: bad,
+          picture: 'https://img.example.com/pic.png',
+        }),
+      )
+
+      expect((await getAccountSession())?.avatarUrl).toBe(
+        'https://img.example.com/pic.png',
+      )
+    },
+  )
+
+  it('does not use a rejected picture when avatar_url is good', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        avatar_url: 'https://img.example.com/a.png',
+        picture: 'http://img.example.com/b.png',
+      }),
+    )
+
+    expect((await getAccountSession())?.avatarUrl).toBe(
+      'https://img.example.com/a.png',
+    )
+  })
+
+  it('prefers a good avatar_url over a good picture, for different pairs', async () => {
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        avatar_url: 'https://img.example.com/first.png',
+        picture: 'https://img.example.com/second.png',
+      }),
+    )
+    expect((await getAccountSession())?.avatarUrl).toBe(
+      'https://img.example.com/first.png',
+    )
+
+    getSession.mockResolvedValue(
+      sessionWithMetadata({
+        avatar_url: 'https://cdn.example.org/one.jpg',
+        picture: 'https://cdn.example.org/two.jpg',
+      }),
+    )
+    expect((await getAccountSession())?.avatarUrl).toBe(
+      'https://cdn.example.org/one.jpg',
+    )
+  })
+
+  it('never touches the network: no fetch call', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('no network in tests'))
+    getSession.mockResolvedValue(
+      sessionWithMetadata({ avatar_url: 'https://img.example.com/a.png' }),
+    )
+
+    await getAccountSession()
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
   })
 })
 
