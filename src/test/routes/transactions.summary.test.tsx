@@ -9,7 +9,7 @@
 // comes from the mocked getCurrencySettings (UAH unless a test sets it).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as AppSettings from '@/lib/appSettings'
@@ -20,7 +20,7 @@ import type { TransactionsSearch } from '@/lib/expenseDraft'
 import { setLang, translate } from '@/i18n/core'
 import { formatMoney, formatSignedMoney } from '@/i18n/format'
 import { getCurrencySettings } from '@/lib/appSettings'
-import { getAllExpenses } from '@/lib/localDb'
+import { getAllExpenses, getAllIncome } from '@/lib/localDb'
 import { Route } from '@/routes/transactions'
 
 const { items, incomeItems } = vi.hoisted(() => ({
@@ -359,10 +359,14 @@ describe('transactions summary: hidden states', () => {
   })
 
   it('is hidden while the entries load', async () => {
+    incomeItems.push(inc('i1', 500))
     vi.mocked(getAllExpenses).mockReturnValueOnce(new Promise(() => {}))
     renderPage()
 
     await screen.findByTestId('transactions-page')
+    await waitFor(() => expect(getAllIncome).toHaveBeenCalled())
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    await act(() => new Promise((r) => setTimeout(r, 0)))
     expect(screen.queryByTestId('transactions-summary')).toBeNull()
   })
 

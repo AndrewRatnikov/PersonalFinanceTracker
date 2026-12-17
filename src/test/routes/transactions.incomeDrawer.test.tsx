@@ -409,8 +409,11 @@ describe('income URL: unknown ?edit', () => {
     renderPage()
 
     await screen.findByTestId('transactions-page')
-    await act(() => Promise.resolve())
+    await waitFor(() => expect(localDb.getAllExpenses).toHaveBeenCalled())
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    await act(() => new Promise((r) => setTimeout(r, 0)))
     expect(toast.error).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('income-drawer')).toBeNull()
   })
 
   it('without a Family only the active space is searched', async () => {

@@ -31,7 +31,7 @@ import type { CategoryFilterGroup } from '@/components/transactions/CategoryFilt
 import type { ListEntry } from '@/lib/transactionsList'
 import { setLang, translate } from '@/i18n/core'
 import { formatPeriodLabel } from '@/lib/analyticsPeriod'
-import { getAllIncomeCategories } from '@/lib/localDb'
+import { getAllCategories, getAllIncomeCategories } from '@/lib/localDb'
 import { Route } from '@/routes/transactions'
 
 const { items, categoryItems, incomeItems, incomeCategoryItems } = vi.hoisted(() => ({
@@ -1205,11 +1205,11 @@ describe('category cleanup once both category lists have loaded', () => {
     renderPage()
 
     await waitFor(() => {
-      expect(screen.getByTestId('transactions-page')).toBeTruthy()
+      expect(shownKeys()).toEqual(['income-nov-salary'])
     })
-    await act(async () => {
-      await Promise.resolve()
-    })
+    await waitFor(() => expect(getAllCategories).toHaveBeenCalled())
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    await act(() => new Promise((r) => setTimeout(r, 0)))
     expect(navigate).not.toHaveBeenCalled()
   })
 

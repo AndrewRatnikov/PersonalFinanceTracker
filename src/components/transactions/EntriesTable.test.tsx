@@ -1019,7 +1019,9 @@ describe('EntriesTable in Ukrainian', () => {
       </I18nProvider>,
     )
 
-    expect(screen.queryByText('No income recorded yet')).toBeNull()
+    expect(screen.getByText(translate('uk', 'income.emptyTitle'))).toBeTruthy()
+    expect(screen.getByText(translate('uk', 'income.emptyHint'))).toBeTruthy()
+    expect(screen.queryByText(translate('en', 'income.emptyTitle'))).toBeNull()
     expect(screen.queryAllByTestId('income-row')).toHaveLength(0)
   })
 })
