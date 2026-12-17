@@ -15,7 +15,15 @@ import { I18nProvider } from '@/i18n/react'
 import { TransactionsSummary } from '@/components/transactions/TransactionsSummary'
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>,
+  Link: ({
+    to,
+    children,
+    ...rest
+  }: { to: string; children?: ReactNode } & Record<string, unknown>) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
 }))
 
 const TOTALS: EntriesTotals = { income: 5000, expenses: 1250.5, net: 3749.5, pending: 0 }

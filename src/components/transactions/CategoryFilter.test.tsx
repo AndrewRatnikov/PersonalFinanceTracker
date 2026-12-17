@@ -154,7 +154,7 @@ describe('CategoryFilter with groups', () => {
 
     open()
 
-    expect(optionNames().some((n) => n?.includes('Flat only'))).toBe(false)
+    expect(optionNames().some((n) => n.includes('Flat only'))).toBe(false)
     expect(optionNames()).toContain('💼Salary')
   })
 
