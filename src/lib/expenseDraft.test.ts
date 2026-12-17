@@ -1,5 +1,8 @@
 // No CONTRACT_GAPs: the draft and URL helpers are fully specified in the
-// Interface Contract (module: expenseDraft) and plan Approach section 2.
+// Interface Contract (module: expenseDraft) and plan Approach section 1.
+// The two cases that used to expect add=income to give {} now expect
+// { add: 'income' } (the Income drawer lives on /transactions); everything else
+// is unchanged. The new URL params are covered in expenseDraft.kind.test.ts.
 
 import dayjs from 'dayjs'
 import { describe, expect, it } from 'vitest'
@@ -147,10 +150,15 @@ describe('validateTransactionsSearch', () => {
     })
   })
 
-  it('drops an add value other than "expense"', () => {
-    expect(validateTransactionsSearch({ add: 'income' })).toEqual({})
+  it('drops an add value other than "expense" or "income"', () => {
     expect(validateTransactionsSearch({ add: true })).toEqual({})
     expect(validateTransactionsSearch({ add: 'Expense' })).toEqual({})
+    expect(validateTransactionsSearch({ add: 'Income' })).toEqual({})
+    expect(validateTransactionsSearch({ add: 'x' })).toEqual({})
+  })
+
+  it('keeps add=income (the Income drawer lives on /transactions now)', () => {
+    expect(validateTransactionsSearch({ add: 'income' })).toEqual({ add: 'income' })
   })
 
   it('reads the prefill params only together with add=expense', () => {
@@ -159,7 +167,7 @@ describe('validateTransactionsSearch', () => {
     ).toEqual({})
     expect(
       validateTransactionsSearch({ add: 'income', amount: 5, description: 'x' }),
-    ).toEqual({})
+    ).toEqual({ add: 'income' })
   })
 
   it('lets edit win over add', () => {

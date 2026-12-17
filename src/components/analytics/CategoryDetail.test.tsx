@@ -10,6 +10,9 @@
 // prints its `search` so link targets can be read. Recharts is replaced by
 // stubs that record the props of Bar and ReferenceLine (token colours, dash,
 // the average value).
+//
+// "See all transactions": both kinds now link to /transactions with a `type`
+// (an income category used to go to /income without a filter).
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -445,6 +448,7 @@ describe('CategoryDetail See all transactions', () => {
     expect(paramsOf(href).get('category')).toBe('c-food')
     expect(paramsOf(href).get('from')).toBe('2026-12-01')
     expect(paramsOf(href).get('to')).toBe(TODAY)
+    expect(paramsOf(href).get('type')).toBe('expense')
   })
 
   it('the link follows the period', () => {
@@ -462,15 +466,46 @@ describe('CategoryDetail See all transactions', () => {
     expect(params.has('category')).toBe(false)
     expect(params.get('from')).toBe('2026-12-01')
     expect(params.get('to')).toBe(TODAY)
+    expect(params.get('type')).toBe('expense')
   })
 
-  it('an income category goes to /income without a filter', () => {
+  it('an income category goes to /transactions with type=income and the period filter', () => {
     renderDetail({ kind: 'income', row: SALARY_ROW })
 
     const href = hrefOf('analytics-detail-see-all')
-    expect(new URL(href, 'http://localhost').pathname).toBe('/income')
-    expect(paramsOf(href).has('from')).toBe(false)
-    expect(paramsOf(href).has('category')).toBe(false)
+    expect(new URL(href, 'http://localhost').pathname).toBe('/transactions')
+    expect(paramsOf(href).get('type')).toBe('income')
+    expect(paramsOf(href).get('category')).toBe('ic-salary')
+    expect(paramsOf(href).get('from')).toBe('2026-12-01')
+    expect(paramsOf(href).get('to')).toBe(TODAY)
+  })
+
+  it('an income link follows the period too', () => {
+    renderDetail({ kind: 'income', row: SALARY_ROW, period: NOV })
+
+    const params = paramsOf(hrefOf('analytics-detail-see-all'))
+    expect(params.get('from')).toBe('2026-11-01')
+    expect(params.get('to')).toBe('2026-11-30')
+    expect(params.get('type')).toBe('income')
+  })
+
+  it('the income Other row has type and range but no category param', () => {
+    renderDetail({ kind: 'income', row: OTHER_ROW })
+
+    const href = hrefOf('analytics-detail-see-all')
+    expect(new URL(href, 'http://localhost').pathname).toBe('/transactions')
+    const params = paramsOf(href)
+    expect(params.has('category')).toBe(false)
+    expect(params.get('type')).toBe('income')
+    expect(params.get('from')).toBe('2026-12-01')
+  })
+
+  it('never links to the removed /income page', () => {
+    renderDetail({ kind: 'income', row: SALARY_ROW })
+
+    expect(new URL(hrefOf('analytics-detail-see-all'), 'http://localhost').pathname).not.toBe(
+      '/income',
+    )
   })
 })
 

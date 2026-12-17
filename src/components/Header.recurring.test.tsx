@@ -1,7 +1,9 @@
-// No CONTRACT_GAPs: nav-link-recurring, the /recurring target, the "Recurring"
-// label and its position between Income and Settings are specified in the
-// Interface Contract (component changes: Header). The sheet is opened with
-// header-menu-btn.
+// CONTRACT_GAP: nav-link-recurring is an existing Header testid that is not in
+//   contract.json `testids.existing`; this file only keeps using it as before.
+//
+// The Header no longer has an Income link (the Income page is merged into
+// Transactions, /income is only a redirect). Recurring sits between
+// Transactions and Settings. The sheet is opened with header-menu-btn.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -74,7 +76,7 @@ describe('Header Recurring link when unlocked', () => {
     expect(screen.getByTestId('nav-link-recurring').querySelector('svg')).not.toBeNull()
   })
 
-  it('sits between Income and Settings', () => {
+  it('sits between Transactions and Settings', () => {
     renderHeader()
 
     fireEvent.click(screen.getByTestId('header-menu-btn'))
@@ -82,12 +84,24 @@ describe('Header Recurring link when unlocked', () => {
     const hrefs = screen
       .getAllByRole('link')
       .map((a) => a.getAttribute('href'))
-    const income = hrefs.indexOf('/income')
+    const transactions = hrefs.indexOf('/transactions')
     const recurring = hrefs.indexOf('/recurring')
     const settings = hrefs.indexOf('/settings')
-    expect(income).toBeGreaterThanOrEqual(0)
-    expect(recurring).toBeGreaterThan(income)
+    expect(transactions).toBeGreaterThanOrEqual(0)
+    expect(recurring).toBeGreaterThan(transactions)
     expect(settings).toBeGreaterThan(recurring)
+  })
+
+  it('has no Income link any more (the page is merged into Transactions)', () => {
+    renderHeader()
+
+    fireEvent.click(screen.getByTestId('header-menu-btn'))
+
+    const hrefs = screen
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href'))
+    expect(hrefs).not.toContain('/income')
+    expect(hrefs).toContain('/transactions')
   })
 
   it('is not in the DOM before the menu is opened', () => {

@@ -8,15 +8,18 @@
 //
 // The Transactions page reads Route.useSearch() and Route.useNavigate(); no
 // router is mounted, so both are spied in beforeEach (an empty search = no
-// drawer). The Income page now does the same (an empty search = no drawer).
+// drawer). It now loads expenses, income and both category lists: any failure
+// shows one query-error. The old Income page block runs against /transactions
+// with ?type=income (the Income page is gone; /income only redirects).
 //
 // The Home route now loads the income categories and the recurring items next
 // to categories, expenses, income and budgets; any failure shows the page's
 // query-error (Retry refetches only the failed queries). Without matchMedia no
 // add host renders, and the page settles on home-totals.
 //
-// The Income page shows one combined query-error when the income query or the
-// income-categories query fails; Add is disabled and the filters are hidden.
+// With the Income type the page shows one combined query-error when the income
+// query or the income-categories query fails; Add is disabled and the filters
+// are hidden.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -37,7 +40,6 @@ import {
 } from '@/lib/localDb'
 import { setVaultPhase } from '@/lib/vaultSession'
 import { Route as AnalyticsRoute } from '@/routes/analytics'
-import { Route as IncomeRoute } from '@/routes/income'
 import { Route as IndexRoute } from '@/routes/index'
 import { Route as SettingsRoute } from '@/routes/settings'
 import { Route as TransactionsRoute } from '@/routes/transactions'
@@ -153,9 +155,6 @@ beforeEach(() => {
   // The Transactions page calls both hooks; no router is mounted.
   vi.spyOn(TransactionsRoute, 'useSearch').mockReturnValue({})
   vi.spyOn(TransactionsRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
-  // The Income page calls both hooks too.
-  vi.spyOn(IncomeRoute, 'useSearch').mockReturnValue({})
-  vi.spyOn(IncomeRoute, 'useNavigate').mockReturnValue(vi.fn() as never)
   // The Dashboard renders only once the vault session is unlocked.
   setVaultPhase('unlocked')
 })
@@ -403,6 +402,14 @@ describe('Transactions page query error', () => {
       'categories',
       () => vi.mocked(getAllCategories).mockRejectedValue(new Error('boom')),
     ],
+    [
+      'income',
+      () => vi.mocked(getAllIncome).mockRejectedValue(new Error('boom')),
+    ],
+    [
+      'income categories',
+      () => vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom')),
+    ],
   ]
 
   it.each(failures)(
@@ -415,6 +422,7 @@ describe('Transactions page query error', () => {
       await screen.findByTestId('query-error')
       expect(screen.getByTestId('transactions-page')).toBeTruthy()
       expect(screen.getByTestId('query-error-retry')).toBeTruthy()
+      expect(screen.getAllByTestId('query-error')).toHaveLength(1)
     },
   )
 
@@ -456,6 +464,9 @@ describe('Transactions page query error', () => {
     await screen.findByTestId('transactions-page')
     await waitFor(() => {
       expect(getAllExpenses).toHaveBeenCalled()
+    })
+    await waitFor(() => {
+      expect(getAllIncome).toHaveBeenCalled()
     })
     expect(screen.queryByTestId('query-error')).toBeNull()
   })
@@ -552,25 +563,30 @@ describe('Settings query error', () => {
   })
 })
 
-describe('Income page query error', () => {
+describe('Transactions page, Income type: query error (was the Income page)', () => {
+  beforeEach(() => {
+    vi.spyOn(TransactionsRoute, 'useSearch').mockReturnValue({ type: 'income' })
+  })
+
   it('renders query-error and keeps the page shell when income fails', async () => {
     vi.mocked(getAllIncome).mockRejectedValue(new Error('boom'))
 
-    renderPage(IncomeRoute)
+    renderPage(TransactionsRoute)
 
     await screen.findByTestId('query-error')
-    expect(screen.getByTestId('income-page')).toBeTruthy()
+    expect(screen.getByTestId('transactions-page')).toBeTruthy()
     expect(screen.getByTestId('query-error-retry')).toBeTruthy()
+    expect(screen.queryByTestId('income-page')).toBeNull()
   })
 
   it('disables Add and the FAB when income fails', async () => {
     vi.mocked(getAllIncome).mockRejectedValue(new Error('boom'))
 
-    renderPage(IncomeRoute)
+    renderPage(TransactionsRoute)
 
     await screen.findByTestId('query-error')
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(true)
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-fab').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-btn').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-fab').disabled).toBe(true)
     expect(screen.queryByTestId('income-drawer')).toBeNull()
   })
 
@@ -579,7 +595,7 @@ describe('Income page query error', () => {
       .mockRejectedValueOnce(new Error('boom'))
       .mockResolvedValue([])
 
-    renderPage(IncomeRoute)
+    renderPage(TransactionsRoute)
     await screen.findByTestId('query-error')
     expect(getAllIncome).toHaveBeenCalledTimes(1)
 
@@ -591,18 +607,18 @@ describe('Income page query error', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('query-error')).toBeNull()
     })
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-btn').disabled).toBe(false)
   })
 
   it('renders one query-error and a disabled Add when the income categories fail, and Retry calls getAllIncomeCategories again', async () => {
     vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom'))
 
-    renderPage(IncomeRoute)
+    renderPage(TransactionsRoute)
 
     await screen.findByTestId('query-error')
-    expect(screen.getByTestId('income-page')).toBeTruthy()
+    expect(screen.getByTestId('transactions-page')).toBeTruthy()
     expect(screen.getAllByTestId('query-error')).toHaveLength(1)
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-btn').disabled).toBe(true)
     expect(getAllIncomeCategories).toHaveBeenCalledTimes(1)
 
     vi.mocked(getAllIncomeCategories).mockResolvedValue(INCOME_CATEGORIES)
@@ -614,14 +630,14 @@ describe('Income page query error', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('query-error')).toBeNull()
     })
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-btn').disabled).toBe(false)
   })
 
   it('shows one combined error when both queries fail, and Retry refetches both', async () => {
     vi.mocked(getAllIncome).mockRejectedValue(new Error('boom'))
     vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom'))
 
-    renderPage(IncomeRoute)
+    renderPage(TransactionsRoute)
 
     await screen.findByTestId('query-error')
     await waitFor(() => {
@@ -638,10 +654,29 @@ describe('Income page query error', () => {
     })
   })
 
-  it('shows no error block when income loads', async () => {
-    renderPage(IncomeRoute)
+  it('Retry does not refetch the queries that succeeded', async () => {
+    vi.mocked(getAllIncome)
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue([])
 
-    await screen.findByTestId('income-page')
+    renderPage(TransactionsRoute)
+    await screen.findByTestId('query-error')
+    const expenseCalls = vi.mocked(getAllExpenses).mock.calls.length
+    const incomeCategoryCalls = vi.mocked(getAllIncomeCategories).mock.calls.length
+
+    fireEvent.click(screen.getByTestId('query-error-retry'))
+
+    await waitFor(() => {
+      expect(getAllIncome).toHaveBeenCalledTimes(2)
+    })
+    expect(vi.mocked(getAllExpenses).mock.calls.length).toBe(expenseCalls)
+    expect(vi.mocked(getAllIncomeCategories).mock.calls.length).toBe(incomeCategoryCalls)
+  })
+
+  it('shows no error block when income loads', async () => {
+    renderPage(TransactionsRoute)
+
+    await screen.findByTestId('transactions-page')
     await waitFor(() => {
       expect(getAllIncome).toHaveBeenCalled()
     })

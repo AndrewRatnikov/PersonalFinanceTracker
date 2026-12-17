@@ -15,6 +15,9 @@
 //   Oct 2026  s2 700 Food (Oct 10)
 //   Sep 2026  s1 500 Food (Sep 15), income 3000 (Sep 10)  -> first month
 //   left out  p1 20 USD without conversion (pending), d1 999 soft deleted
+//
+// categorySeeAll: both kinds now link to /transactions with a `type`; the
+// income link used to be { to: '/income' } without a filter.
 
 import { beforeEach, describe, expect, it } from 'vitest'
 
@@ -1004,26 +1007,48 @@ describe('categoryDetail', () => {
 })
 
 describe('categorySeeAll', () => {
-  it('an expense category links to the filtered transactions', () => {
+  it('an expense category links to the filtered transactions, typed as expenses', () => {
     expect(categorySeeAll('expense', 'c-food', DEC)).toEqual({
       to: '/transactions',
-      search: { category: 'c-food', from: '2026-12-01', to: '2026-12-04' },
+      search: { type: 'expense', category: 'c-food', from: '2026-12-01', to: '2026-12-04' },
     })
     expect(categorySeeAll('expense', 'c-taxi', NOV)).toEqual({
       to: '/transactions',
-      search: { category: 'c-taxi', from: '2026-11-01', to: '2026-11-30' },
+      search: { type: 'expense', category: 'c-taxi', from: '2026-11-01', to: '2026-11-30' },
     })
   })
 
   it('the Other row has no category param', () => {
     const link = categorySeeAll('expense', OTHER_CATEGORY_KEY, DEC)
     expect(link.to).toBe('/transactions')
-    if (link.to !== '/transactions') throw new Error('unexpected link')
     expect('category' in link.search).toBe(false)
-    expect(link.search).toMatchObject({ from: '2026-12-01', to: '2026-12-04' })
+    expect(link.search).toMatchObject({ type: 'expense', from: '2026-12-01', to: '2026-12-04' })
   })
 
-  it('an income category links to /income without a filter', () => {
-    expect(categorySeeAll('income', 'ic-salary', DEC)).toEqual({ to: '/income' })
+  it('an income category links to /transactions with type=income, the period and the category', () => {
+    expect(categorySeeAll('income', 'ic-salary', DEC)).toEqual({
+      to: '/transactions',
+      search: { type: 'income', category: 'ic-salary', from: '2026-12-01', to: '2026-12-04' },
+    })
+    expect(categorySeeAll('income', 'ic-gift', NOV)).toEqual({
+      to: '/transactions',
+      search: { type: 'income', category: 'ic-gift', from: '2026-11-01', to: '2026-11-30' },
+    })
+  })
+
+  it('the income Other row has type and range but no category param', () => {
+    const link = categorySeeAll('income', OTHER_CATEGORY_KEY, DEC)
+    expect(link.to).toBe('/transactions')
+    expect('category' in link.search).toBe(false)
+    expect(link.search).toEqual({ type: 'income', from: '2026-12-01', to: '2026-12-04' })
+  })
+
+  it('the two kinds differ only by the type (and the category id given)', () => {
+    const expenseLink = categorySeeAll('expense', 'c1', DEC)
+    const incomeLink = categorySeeAll('income', 'c1', DEC)
+
+    expect(expenseLink.search.type).toBe('expense')
+    expect(incomeLink.search.type).toBe('income')
+    expect({ ...expenseLink.search, type: 'income' }).toEqual(incomeLink.search)
   })
 })

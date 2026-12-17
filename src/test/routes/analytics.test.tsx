@@ -21,6 +21,11 @@
 // day. Previous (1-4 Nov): spent 650, income 4000, net 3350: changes -38%,
 // +25%, +37%, -38%. First month is September, so Sep, Oct, Nov are the full
 // months: the average spending is (500 + 0 + 650) / 3.
+//
+// "See all transactions" of a category detail now always goes to /transactions
+// with a `type` (an income category used to link to /income). The pre-existing
+// require-await lint warning of the last test is fixed without changing what
+// it asserts.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -506,6 +511,7 @@ describe('analytics page: category detail', () => {
     expect(params.get('category')).toBe('c-food')
     expect(params.get('from')).toBe('2026-12-01')
     expect(params.get('to')).toBe(TODAY)
+    expect(params.get('type')).toBe('expense')
 
     fireEvent.click(screen.getByTestId('analytics-detail-close'))
     await waitFor(() => {
@@ -525,7 +531,7 @@ describe('analytics page: category detail', () => {
     expect(entries.map((e) => e.getAttribute('data-entry-id'))).toEqual(['e2'])
   })
 
-  it('an income category links to /income', async () => {
+  it('an income category links to /transactions with type=income, the period and the category', async () => {
     renderPage()
     await screen.findByTestId('analytics-where')
     fireEvent.click(screen.getByTestId('analytics-toggle-income'))
@@ -533,7 +539,13 @@ describe('analytics page: category detail', () => {
     fireEvent.click(rows()[0])
 
     await screen.findByTestId('analytics-detail')
-    expect(screen.getByTestId('analytics-detail-see-all').getAttribute('href')).toBe('/income')
+    const href = screen.getByTestId('analytics-detail-see-all').getAttribute('href') ?? ''
+    const url = new URL(href, 'http://localhost')
+    expect(url.pathname).toBe('/transactions')
+    expect(url.searchParams.get('type')).toBe('income')
+    expect(url.searchParams.get('category')).toBe('ic-salary')
+    expect(url.searchParams.get('from')).toBe('2026-12-01')
+    expect(url.searchParams.get('to')).toBe(TODAY)
     expect(screen.getByTestId('analytics-detail-largest-row').tagName).toBe('DIV')
   })
 
@@ -551,6 +563,7 @@ describe('analytics page: category detail', () => {
     ).searchParams
     expect(params.has('category')).toBe(false)
     expect(params.get('from')).toBe('2026-12-01')
+    expect(params.get('type')).toBe('expense')
   })
 })
 
@@ -1002,7 +1015,7 @@ describe('analytics page: moving to another period in place', () => {
     await screen.findByTestId('analytics-summary')
 
     currentSearch = { from: '2026-10-01', to: '2026-10-31' }
-    await act(async () => {
+    act(() => {
       view.rerenderPage()
     })
 

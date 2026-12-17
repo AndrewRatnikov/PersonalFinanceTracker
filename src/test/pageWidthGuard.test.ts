@@ -1,8 +1,9 @@
 // @vitest-environment node
 // No CONTRACT_GAPs: the guard rule, samples and scanned files come from the
 // Interface Contract (Guard test). Mirrors chartColourGuard.test.ts.
-// /profile is now only a redirect route (no page, no PageShell), so
-// profile.tsx is excluded like the other routes that render no page.
+// /profile and /income are now only redirect routes (no page, no PageShell), so
+// profile.tsx and income.tsx are excluded like the other routes that render no
+// page.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -60,6 +61,7 @@ const EXCLUDED_ROUTES = [
   '__root.tsx',
   'auth.callback.tsx',
   'profile.tsx',
+  'income.tsx',
 ]
 const routeFiles = readdirSync(join(root, 'src', 'routes'))
   .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !EXCLUDED_ROUTES.includes(f))
@@ -122,7 +124,6 @@ describe('page width guard on the codebase', () => {
       'src/routes/recurring.tsx',
       'src/routes/settings.tsx',
       'src/routes/transactions.tsx',
-      'src/routes/income.tsx',
       'src/routes/terms.tsx',
       'src/routes/privacy.tsx',
       'src/components/NotFoundPage.tsx',
@@ -135,10 +136,17 @@ describe('page width guard on the codebase', () => {
       '__root.tsx',
       'auth.callback.tsx',
       'profile.tsx',
+      'income.tsx',
     ]) {
       expect(scanned).not.toContain(`src/routes/${file}`)
     }
     expect(scanned.filter((f) => f.includes('.test.'))).toEqual([])
+  })
+
+  it('the /income route renders no page: it only redirects', () => {
+    const source = read('src/routes/income.tsx')
+    expect(source).not.toMatch(/<PageShell(?=[\s>])/)
+    expect(source).toContain('redirect')
   })
 
   it.each(scanned)('%s wraps its PageShell content in PageContainer without a max-w', (file) => {

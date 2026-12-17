@@ -1,11 +1,16 @@
-// No CONTRACT_GAPs: the URL-driven drawer, the navigate calls and the toasts are
-// specified in the Interface Contract (route: /income, "Behaviour for tests")
-// and plan section 5. No router is mounted, so Route.useSearch and
-// Route.useNavigate are spied; the search lives in a small external store the
-// spied useSearch subscribes to, so a navigate call re-renders the page the way
-// the router would (as src/test/routes/transactions.test.tsx does).
+// No CONTRACT_GAPs: the URL-driven Income drawer (?add=income, ?edit=<id>&kind=
+// income, the space param, the cross-space lookup and the toasts) is specified
+// in plan Approach section 7 (Drawers, Unknown edit id, Space param).
 //
-// The real IncomeDrawer is rendered; IncomeTable and the pagination are
+// Rewrite of src/test/routes/income.drawer.test.tsx against /transactions, case
+// for case: the page is /transactions, an income edit carries `kind: 'income'`,
+// the add buttons are reached through ?type=income (a single type opens the
+// drawer directly; the add menu with All is covered in transactions.test.tsx).
+// No router is mounted, so Route.useSearch and Route.useNavigate are spied; the
+// search lives in a small external store the spied useSearch subscribes to, so a
+// navigate call re-renders the page the way the router would.
+//
+// The real IncomeDrawer is rendered; EntriesTable and the pagination are
 // replaced by fakes. The Link to Settings is a plain anchor.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -17,13 +22,14 @@ import type { ReactNode } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
 
 import type { Category, IncomeEntry } from '@/lib/domain'
-import type { IncomeSearch } from '@/lib/incomeDraft'
+import type { TransactionsSearch } from '@/lib/expenseDraft'
 import type { ActiveSpaceState } from '@/lib/spaces/switcher'
+import type { ListEntry } from '@/lib/transactionsList'
 import { setLang, translate } from '@/i18n/core'
 import { buildMemberDirectory } from '@/lib/memberStats'
 import { SpaceSwitchProvider } from '@/lib/spaces/switcher'
 import { addIncome, addRepeatingIncome, updateIncome } from '@/lib/localDb'
-import { Route } from '@/routes/income'
+import { Route } from '@/routes/transactions'
 
 const h = vi.hoisted(() => ({
   personal: [] as Array<unknown>,
@@ -32,6 +38,8 @@ const h = vi.hoisted(() => ({
 const fam = vi.hoisted(() => ({
   getAllIncome: vi.fn(),
   getAllIncomeCategories: vi.fn(),
+  getAllExpenses: vi.fn(),
+  getAllCategories: vi.fn(),
   addIncome: vi.fn(),
   addRepeatingIncome: vi.fn(),
   updateIncome: vi.fn(),
@@ -52,10 +60,16 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 vi.mock('@/lib/localDb', () => ({
   getAllIncome: vi.fn(() => Promise.resolve([...h.personal])),
   getAllIncomeCategories: vi.fn(),
+  getAllExpenses: vi.fn(() => Promise.resolve([])),
+  getAllCategories: vi.fn(() => Promise.resolve([])),
   addIncome: vi.fn(),
   addRepeatingIncome: vi.fn(),
   updateIncome: vi.fn(),
   deleteIncome: vi.fn(),
+  addExpense: vi.fn(),
+  addRepeatingExpense: vi.fn(),
+  updateExpense: vi.fn(),
+  deleteExpense: vi.fn(),
   moveRecords: vi.fn(),
   spaceDb: vi.fn(() => fam),
 }))
@@ -65,18 +79,22 @@ vi.mock('sonner', () => ({
 vi.mock('@/components/transactions/TransactionsPagination', () => ({
   TransactionsPagination: () => <div data-testid="fake-pagination" />,
 }))
-vi.mock('@/components/income/IncomeTable', () => ({
-  IncomeTable: ({
-    income,
+vi.mock('@/components/transactions/EntriesTable', () => ({
+  EntriesTable: ({
+    entries,
     onEdit,
   }: {
-    income: Array<IncomeEntry>
-    onEdit: (entry: IncomeEntry) => void
+    entries: Array<ListEntry>
+    onEdit: (item: ListEntry) => void
   }) => (
-    <div>
-      {income.map((i) => (
-        <div data-testid="fake-row" key={i.id}>
-          <button data-testid="fake-row-edit" onClick={() => onEdit(i)} />
+    <div data-testid="fake-entries-table">
+      {entries.map((item) => (
+        <div
+          data-testid="fake-row"
+          data-entry-key={`${item.kind}-${item.entry.id}`}
+          key={`${item.kind}-${item.entry.id}`}
+        >
+          <button data-testid="fake-row-edit" onClick={() => onEdit(item)} />
         </div>
       ))}
     </div>
@@ -99,7 +117,7 @@ const CATEGORIES: Array<Category> = [
 
 const switchTo = vi.fn()
 
-let search: IncomeSearch = {}
+let search: TransactionsSearch = {}
 const listeners = new Set<() => void>()
 
 function useFakeSearch() {
@@ -112,14 +130,14 @@ function useFakeSearch() {
   )
 }
 
-function setSearch(next: IncomeSearch) {
+function setSearch(next: TransactionsSearch) {
   search = next
   act(() => {
     listeners.forEach((listener) => listener())
   })
 }
 
-const navigate = vi.fn((options: { search: IncomeSearch; replace?: boolean }) => {
+const navigate = vi.fn((options: { search: TransactionsSearch; replace?: boolean }) => {
   search = options.search
   listeners.forEach((listener) => listener())
 })
@@ -157,7 +175,7 @@ const amountInput = () => screen.getByTestId<HTMLInputElement>('income-drawer-am
 beforeEach(async () => {
   vi.clearAllMocks()
   setLang('en', { persist: false })
-  search = {}
+  search = { type: 'income' }
   listeners.clear()
   h.personal = [inc('p1', 101), inc('p2', 202, { description: 'Second' })]
   h.family = [inc('f1', 301), inc('f2', 402)]
@@ -166,6 +184,8 @@ beforeEach(async () => {
   vi.mocked(localDb.getAllIncome).mockImplementation(() => Promise.resolve([...h.personal] as Array<IncomeEntry>))
   fam.getAllIncome.mockImplementation(() => Promise.resolve([...h.family]))
   fam.getAllIncomeCategories.mockResolvedValue(CATEGORIES)
+  fam.getAllExpenses.mockResolvedValue([])
+  fam.getAllCategories.mockResolvedValue([])
   fam.addIncome.mockResolvedValue(inc('new', 1))
   vi.mocked(addIncome).mockResolvedValue(inc('new', 1))
   vi.mocked(addRepeatingIncome).mockResolvedValue(inc('new', 1))
@@ -179,11 +199,12 @@ afterEach(() => {
 })
 
 describe('income drawer from the URL: opening', () => {
-  it('no params means no drawer', async () => {
+  it('no drawer params means no drawer', async () => {
     renderPage()
 
     await waitFor(() => expect(screen.getAllByTestId('fake-row')).toHaveLength(2))
     expect(screen.queryByTestId('income-drawer')).toBeNull()
+    expect(screen.queryByTestId('expense-drawer')).toBeNull()
   })
 
   it('?add=income opens the drawer in add mode', async () => {
@@ -195,13 +216,14 @@ describe('income drawer from the URL: opening', () => {
     expect(screen.getByTestId('income-drawer-title').textContent).toBe(
       translate('en', 'income.addTitle'),
     )
+    expect(screen.queryByTestId('expense-drawer')).toBeNull()
   })
 
   it('the Add button opens the drawer through the URL', async () => {
     renderPage()
     await waitFor(() => expect(screen.getAllByTestId('fake-row')).toHaveLength(2))
 
-    fireEvent.click(screen.getByTestId('income-add-btn'))
+    fireEvent.click(screen.getByTestId('transactions-add-btn'))
 
     expect(navigate).toHaveBeenCalledWith({ search: { add: 'income' } })
     expect((await screen.findByTestId('income-drawer')).getAttribute('data-mode')).toBe('add')
@@ -210,7 +232,7 @@ describe('income drawer from the URL: opening', () => {
   it('the FAB opens the drawer through the URL', async () => {
     renderPage()
 
-    fireEvent.click(await screen.findByTestId('income-add-fab'))
+    fireEvent.click(await screen.findByTestId('transactions-add-fab'))
 
     expect((await screen.findByTestId('income-drawer')).getAttribute('data-mode')).toBe('add')
   })
@@ -257,21 +279,31 @@ describe('income drawer from the URL: opening', () => {
     expect(drawer.getAttribute('data-mode')).toBe('edit')
     expect(amountInput().value).toBe('202')
     expect(screen.getByTestId<HTMLInputElement>('income-drawer-description').value).toBe('Second')
-    expect(navigate).toHaveBeenCalledWith({ search: { edit: 'p2' } })
+    expect(navigate).toHaveBeenCalledWith({ search: { edit: 'p2', kind: 'income' } })
   })
 
-  it('?edit=<id> opens the edit drawer with that entry, another id shows another entry', async () => {
-    search = { edit: 'p1' }
+  it('?edit=<id>&kind=income opens the edit drawer with that entry, another id shows another entry', async () => {
+    search = { edit: 'p1', kind: 'income' }
     renderPage()
 
     await screen.findByTestId('income-drawer')
     expect(amountInput().value).toBe('101')
     cleanup()
 
-    search = { edit: 'p2' }
+    search = { edit: 'p2', kind: 'income' }
     renderPage()
     await screen.findByTestId('income-drawer')
     expect(amountInput().value).toBe('202')
+  })
+
+  it('?edit=<id> without kind never opens the income drawer', async () => {
+    search = { edit: 'p1' }
+    renderPage()
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(translate('en', 'toasts.transactionNotFound'))
+    })
+    expect(screen.queryByTestId('income-drawer')).toBeNull()
   })
 })
 
@@ -298,7 +330,7 @@ describe('income drawer from the URL: closing', () => {
   })
 
   it('closing an edit drawer does not toast not-found', async () => {
-    search = { edit: 'p1' }
+    search = { edit: 'p1', kind: 'income' }
     renderPage()
     await screen.findByTestId('income-drawer')
 
@@ -330,7 +362,7 @@ describe('income drawer from the URL: saving', () => {
   })
 
   it('a valid edit calls updateIncome with the id and closes', async () => {
-    search = { edit: 'p2' }
+    search = { edit: 'p2', kind: 'income' }
     renderPage()
     await screen.findByTestId('income-drawer')
     fireEvent.change(amountInput(), { target: { value: '555' } })
@@ -347,7 +379,7 @@ describe('income drawer from the URL: saving', () => {
 
 describe('income URL: unknown ?edit', () => {
   it('toasts not-found once, after the list has loaded, and drops the param', async () => {
-    search = { edit: 'nowhere' }
+    search = { edit: 'nowhere', kind: 'income' }
     renderPage()
 
     await waitFor(() =>
@@ -357,21 +389,32 @@ describe('income URL: unknown ?edit', () => {
     expect(screen.queryByTestId('income-drawer')).toBeNull()
     await waitFor(() => expect(screen.getAllByTestId('fake-row')).toHaveLength(2))
     expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalledWith(translate('en', 'toasts.transactionNotFound'))
+  })
+
+  it('an unknown expense id keeps its own message', async () => {
+    search = { edit: 'nowhere' }
+    renderPage()
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(translate('en', 'toasts.transactionNotFound')),
+    )
+    expect(toast.error).not.toHaveBeenCalledWith(translate('en', 'toasts.incomeNotFound'))
   })
 
   it('does not toast while the income list is still loading', async () => {
     const localDb = await import('@/lib/localDb')
     vi.mocked(localDb.getAllIncome).mockReturnValue(new Promise(() => {}))
-    search = { edit: 'nowhere' }
+    search = { edit: 'nowhere', kind: 'income' }
     renderPage()
 
-    await screen.findByTestId('income-page')
+    await screen.findByTestId('transactions-page')
     await act(() => Promise.resolve())
     expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('without a Family only the active space is searched', async () => {
-    search = { edit: 'f2' }
+    search = { edit: 'f2', kind: 'income' }
     renderPage({ spaceId: 'personal', family: null })
 
     await waitFor(() =>
@@ -383,18 +426,18 @@ describe('income URL: unknown ?edit', () => {
 })
 
 describe('income URL: cross-space edit', () => {
-  it('finds the id in the other space, switches and toasts, keeping ?edit', async () => {
-    search = { edit: 'f2' }
+  it('finds the id in the other space, switches and toasts, keeping ?edit and kind', async () => {
+    search = { edit: 'f2', kind: 'income' }
     renderPage({ spaceId: 'personal', family: FAMILY })
 
     await waitFor(() => expect(switchTo).toHaveBeenCalledWith('fam-1'))
     expect(toast).toHaveBeenCalledWith(translate('en', 'space.switchedTo', { name: 'Our home' }))
     expect(toast.error).not.toHaveBeenCalled()
-    expect(search).toEqual({ edit: 'f2' })
+    expect(search).toEqual({ edit: 'f2', kind: 'income' })
   })
 
   it('an id in the active space needs no switch', async () => {
-    search = { edit: 'p1' }
+    search = { edit: 'p1', kind: 'income' }
     renderPage({ spaceId: 'personal', family: FAMILY })
 
     await screen.findByTestId('income-drawer')
@@ -403,7 +446,7 @@ describe('income URL: cross-space edit', () => {
   })
 
   it('an id in neither space gives the not-found toast, and no switch', async () => {
-    search = { edit: 'nowhere' }
+    search = { edit: 'nowhere', kind: 'income' }
     renderPage({ spaceId: 'personal', family: FAMILY })
 
     await waitFor(() =>
@@ -416,7 +459,7 @@ describe('income URL: cross-space edit', () => {
 
   it('a failed lookup in the other space counts as not found', async () => {
     fam.getAllIncome.mockRejectedValue(new Error('read failed'))
-    search = { edit: 'f2' }
+    search = { edit: 'f2', kind: 'income' }
     renderPage({ spaceId: 'personal', family: FAMILY })
 
     await waitFor(() =>
@@ -426,7 +469,7 @@ describe('income URL: cross-space edit', () => {
   })
 
   it('from the Family, an id of Personal switches to personal', async () => {
-    search = { edit: 'p2' }
+    search = { edit: 'p2', kind: 'income' }
     renderPage(familyValue())
 
     await waitFor(() => expect(switchTo).toHaveBeenCalledWith('personal'))
@@ -494,9 +537,9 @@ describe('income drawer: read-only space', () => {
     renderPage(familyValue({ readOnly: true }))
     await waitFor(() => expect(screen.getAllByTestId('fake-row')).toHaveLength(2))
 
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(true)
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-fab').disabled).toBe(true)
-    fireEvent.click(screen.getByTestId('income-add-btn'))
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-btn').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-fab').disabled).toBe(true)
+    fireEvent.click(screen.getByTestId('transactions-add-btn'))
     expect(navigate).not.toHaveBeenCalled()
   })
 
@@ -504,7 +547,7 @@ describe('income drawer: read-only space', () => {
     renderPage(familyValue())
     await waitFor(() => expect(screen.getAllByTestId('fake-row')).toHaveLength(2))
 
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(false)
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-fab').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-btn').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-fab').disabled).toBe(false)
   })
 })

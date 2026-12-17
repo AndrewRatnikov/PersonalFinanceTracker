@@ -1,13 +1,16 @@
-// CONTRACT_GAP: IncomeTable's required props (isLoading, isError, isDeleting,
-//   mainCurrency, onDelete, onEdit) are the existing ones plus the contract's
-//   onEdit; only the optional props come from the earlier contract.
-// The category filter (Radix Select) cannot be driven in jsdom, so it is
-// replaced by a native select (fake-category-filter, a test_only id).
+// CONTRACT_GAP: none beyond the contract; the category filter (Radix Select)
+//   cannot be driven in jsdom, so it is replaced by a native select
+//   (fake-category-filter, a test_only id) that renders groups as flat options.
 //
-// Income page, IncomeDrawer and IncomeTable in a Family: Received by (add
-// drawer), chips, member filter in the header, bulk move, read-only, and no
-// change without a Family. No router is mounted, so Route.useSearch and
-// Route.useNavigate are spied (search kept in a tiny external store).
+// Rewrite of src/test/routes/familyIncome.test.tsx against /transactions, case
+// for case (the Income page is gone): the income list in a Family (chips, member
+// filter in the header, move controls), bulk move of income through the merged
+// page's transactions-bulk-* / transactions-select-all ids, read-only, and the
+// IncomeDrawer "Received by" block (kept verbatim, opened with ?add=income).
+// The IncomeTable optional-props block runs against EntriesTable with income
+// items. The list is the Income type (?type=income) unless a test says
+// otherwise. No router is mounted, so Route.useSearch and Route.useNavigate
+// are spied (search kept in a tiny external store).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -18,14 +21,16 @@ import type { ChangeEvent, ComponentProps, ReactNode } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
 
 import type { Category, IncomeEntry } from '@/lib/domain'
-import type { IncomeSearch } from '@/lib/incomeDraft'
+import type { TransactionsSearch } from '@/lib/expenseDraft'
 import type { ActiveSpaceState } from '@/lib/spaces/switcher'
+import type { CategoryFilterGroup } from '@/components/transactions/CategoryFilter'
+import type { ListEntry } from '@/lib/transactionsList'
 import { plural, setLang, translate } from '@/i18n/core'
 import { buildMemberDirectory } from '@/lib/memberStats'
 import { SpaceSwitchProvider } from '@/lib/spaces/switcher'
 import { addIncome, moveRecords } from '@/lib/localDb'
-import { IncomeTable } from '@/components/income/IncomeTable'
-import { Route } from '@/routes/income'
+import { EntriesTable } from '@/components/transactions/EntriesTable'
+import { Route } from '@/routes/transactions'
 
 const h = vi.hoisted(() => ({
   personalCategories: [] as Array<unknown>,
@@ -35,6 +40,8 @@ const h = vi.hoisted(() => ({
 const fam = vi.hoisted(() => ({
   getAllIncome: vi.fn(),
   getAllIncomeCategories: vi.fn(),
+  getAllExpenses: vi.fn(),
+  getAllCategories: vi.fn(),
   addIncome: vi.fn(),
   addRepeatingIncome: vi.fn(),
   updateIncome: vi.fn(),
@@ -55,20 +62,28 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 vi.mock('@/lib/localDb', () => ({
   getAllIncome: vi.fn(() => Promise.resolve([...h.personal])),
   getAllIncomeCategories: vi.fn(() => Promise.resolve([...h.personalCategories])),
+  getAllExpenses: vi.fn(() => Promise.resolve([])),
+  getAllCategories: vi.fn(() => Promise.resolve([])),
   addIncome: vi.fn(),
   addRepeatingIncome: vi.fn(),
   updateIncome: vi.fn(),
   deleteIncome: vi.fn(),
+  addExpense: vi.fn(),
+  addRepeatingExpense: vi.fn(),
+  updateExpense: vi.fn(),
+  deleteExpense: vi.fn(),
   moveRecords: vi.fn(),
   spaceDb: vi.fn(() => fam),
 }))
 vi.mock('@/components/transactions/CategoryFilter', () => ({
   CategoryFilter: ({
-    categories,
+    categories = [],
+    groups,
     value,
     onChange,
   }: {
-    categories: Array<Category>
+    categories?: Array<Category>
+    groups?: ReadonlyArray<CategoryFilterGroup>
     value: string | null
     onChange: (value: string) => void
   }) => (
@@ -78,7 +93,7 @@ vi.mock('@/components/transactions/CategoryFilter', () => ({
       onChange={(e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}
     >
       <option value="all">All</option>
-      {categories.map((c) => (
+      {(groups === undefined ? categories : groups.flatMap((g) => g.categories)).map((c) => (
         <option key={c.id} value={c.id}>
           {c.name}
         </option>
@@ -104,7 +119,7 @@ const CATEGORIES: Array<Category> = [{ id: 'ic1', name: 'Salary', icon: '💼' }
 const switchTo = vi.fn()
 const navigate = vi.fn()
 
-let search: IncomeSearch = {}
+let search: TransactionsSearch = {}
 const listeners = new Set<() => void>()
 
 function useFakeSearch() {
@@ -148,13 +163,15 @@ function renderPage(value: Partial<ActiveSpaceState>) {
 beforeEach(() => {
   vi.clearAllMocks()
   setLang('en', { persist: false })
-  search = {}
+  search = { type: 'income' }
   listeners.clear()
   h.personalCategories = [{ id: 'ic1', name: 'Salary', icon: '💼' }]
   h.personal = [inc('pi1', 10), inc('pi2', 20)]
   h.family = [inc('fi1', 100, 'u-me'), inc('fi2', 200, 'u-olena'), inc('fi3', 300, 'u-left')]
   fam.getAllIncome.mockImplementation(() => Promise.resolve([...h.family]))
   fam.getAllIncomeCategories.mockResolvedValue(CATEGORIES)
+  fam.getAllExpenses.mockResolvedValue([])
+  fam.getAllCategories.mockResolvedValue([])
   fam.addIncome.mockResolvedValue(inc('new', 1, 'u-me'))
   fam.addRepeatingIncome.mockResolvedValue(inc('new', 1, 'u-me'))
   vi.mocked(moveRecords).mockResolvedValue({ moved: 1, createdCategories: 0, skipped: 0 })
@@ -198,8 +215,9 @@ describe('Family income list', () => {
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
 
     const filter = screen.getByTestId('member-filter')
-    const add = screen.getByTestId('income-add-btn')
-    expect(add.parentElement?.contains(filter)).toBe(true)
+    const add = screen.getByTestId('transactions-add-btn')
+    const header = add.closest('[class*="md:flex-row"]')
+    expect(header?.contains(filter)).toBe(true)
     expect(filter.closest('.overflow-hidden')).toBeNull()
     expect(screen.getAllByTestId('income-row')[0].closest('.overflow-hidden')).not.toBeNull()
   })
@@ -219,18 +237,20 @@ describe('Family income list', () => {
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
     expect(screen.queryByTestId('income-select')).toBeNull()
     expect(screen.queryByTestId('income-select-all')).toBeNull()
+    expect(screen.queryByTestId('transactions-select-all')).toBeNull()
     expect(screen.queryByTestId('income-move-button')).toBeNull()
     expect(screen.queryByTestId('income-bulk-bar')).toBeNull()
+    expect(screen.queryByTestId('transactions-bulk-bar')).toBeNull()
     expect(screen.queryByTestId('member-filter')).toBeNull()
   })
 
-  it('the row edit button navigates to ?edit=<id>', async () => {
+  it('the row edit button navigates to ?edit=<id>&kind=income', async () => {
     renderPage(familyValue())
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
 
     fireEvent.click(screen.getAllByTestId('income-edit-button')[0])
 
-    expect(navigate).toHaveBeenCalledWith({ search: { edit: 'fi1' } })
+    expect(navigate).toHaveBeenCalledWith({ search: { edit: 'fi1', kind: 'income' } })
   })
 })
 
@@ -239,9 +259,9 @@ describe('bulk move of income', () => {
     renderPage({ spaceId: 'personal', family: FAMILY })
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
 
-    fireEvent.click(screen.getByTestId('income-select-all'))
-    expect(screen.getByTestId('income-bulk-bar').textContent).toContain(plural('move.selected', 2))
-    fireEvent.click(screen.getByTestId('income-bulk-move'))
+    fireEvent.click(screen.getByTestId('transactions-select-all'))
+    expect(screen.getByTestId('transactions-bulk-bar').textContent).toContain(plural('move.selected', 2))
+    fireEvent.click(screen.getByTestId('transactions-bulk-move'))
     expect(screen.getByTestId('move-confirm-title').textContent).toBe(
       plural('move.titleToFamily', 2, { name: 'Our home' }),
     )
@@ -251,7 +271,7 @@ describe('bulk move of income', () => {
     const input = vi.mocked(moveRecords).mock.calls[0][0]
     expect(input).toMatchObject({ from: 'personal', to: 'fam-1', type: 'income' })
     expect([...input.ids].sort()).toEqual(['pi1', 'pi2'])
-    await waitFor(() => expect(screen.queryByTestId('income-bulk-bar')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('transactions-bulk-bar')).toBeNull())
     expect(toast.success).toHaveBeenCalled()
   })
 
@@ -275,12 +295,13 @@ describe('bulk move of income', () => {
     renderPage({ spaceId: 'personal', family: FAMILY })
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
     fireEvent.click(screen.getAllByTestId('income-select')[0])
-    fireEvent.click(screen.getByTestId('income-bulk-move'))
+    fireEvent.click(screen.getByTestId('transactions-bulk-move'))
 
     fireEvent.click(screen.getByTestId('move-confirm-btn'))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(vi.mocked(toast.error).mock.calls[0][0]).toContain('refused')
+    expect(moveRecords).toHaveBeenCalledTimes(1)
   })
 
   it('the selection is cleared when the category filter changes', async () => {
@@ -291,13 +312,13 @@ describe('bulk move of income', () => {
     h.personal = [inc('pi1', 10), { ...inc('pi2', 20), categoryId: 'ic2' }]
     renderPage({ spaceId: 'personal', family: FAMILY })
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
-    fireEvent.click(screen.getByTestId('income-select-all'))
-    expect(screen.getByTestId('income-bulk-bar')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('transactions-select-all'))
+    expect(screen.getByTestId('transactions-bulk-bar')).toBeTruthy()
 
     fireEvent.change(await screen.findByTestId('fake-category-filter'), { target: { value: 'ic2' } })
 
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(1))
-    expect(screen.queryByTestId('income-bulk-bar')).toBeNull()
+    expect(screen.queryByTestId('transactions-bulk-bar')).toBeNull()
   })
 
   it('the selection is cleared when the active space changes', async () => {
@@ -313,15 +334,15 @@ describe('bulk move of income', () => {
     )
     const view = render(ui({ spaceId: 'personal', family: FAMILY }))
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(2))
-    fireEvent.click(screen.getByTestId('income-select-all'))
-    expect(screen.getByTestId('income-bulk-bar')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('transactions-select-all'))
+    expect(screen.getByTestId('transactions-bulk-bar')).toBeTruthy()
 
     act(() => {
       view.rerender(ui(familyValue()))
     })
 
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
-    expect(screen.queryByTestId('income-bulk-bar')).toBeNull()
+    expect(screen.queryByTestId('transactions-bulk-bar')).toBeNull()
   })
 })
 
@@ -331,8 +352,8 @@ describe('read-only Family income', () => {
 
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
     expect(screen.getByTestId('space-readonly-banner')).toBeTruthy()
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(true)
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-fab').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-btn').disabled).toBe(true)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-fab').disabled).toBe(true)
     for (const id of ['income-edit-button', 'income-delete-button', 'income-move-button']) {
       for (const el of screen.getAllByTestId<HTMLButtonElement>(id)) expect(el.disabled, id).toBe(true)
     }
@@ -343,8 +364,8 @@ describe('read-only Family income', () => {
     renderPage(familyValue())
 
     await waitFor(() => expect(screen.getAllByTestId('income-row')).toHaveLength(3))
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-btn').disabled).toBe(false)
-    expect(screen.getByTestId<HTMLButtonElement>('income-add-fab').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-btn').disabled).toBe(false)
+    expect(screen.getByTestId<HTMLButtonElement>('transactions-add-fab').disabled).toBe(false)
     expect(screen.getAllByTestId<HTMLButtonElement>('income-edit-button')[0].disabled).toBe(false)
     expect(screen.getAllByTestId<HTMLButtonElement>('income-delete-button')[0].disabled).toBe(false)
   })
@@ -394,7 +415,7 @@ describe('IncomeDrawer: Received by', () => {
   })
 
   it('the edit drawer of a Family entry has no Received by', async () => {
-    search = { edit: 'fi2' }
+    search = { edit: 'fi2', kind: 'income' }
     renderPage(familyValue())
 
     const drawer = await screen.findByTestId('income-drawer')
@@ -404,14 +425,16 @@ describe('IncomeDrawer: Received by', () => {
   })
 })
 
-describe('IncomeTable optional props', () => {
-  function renderTable(extra: Partial<ComponentProps<typeof IncomeTable>> = {}) {
+describe('EntriesTable optional props with income items', () => {
+  const item = (e: IncomeEntry): ListEntry => ({ kind: 'income', entry: e })
+
+  function renderTable(extra: Partial<ComponentProps<typeof EntriesTable>> = {}) {
     const onToggle = vi.fn()
     const onToggleAll = vi.fn()
     const onMove = vi.fn()
     render(
-      <IncomeTable
-        income={[inc('fi1', 100, 'u-me'), inc('fi2', 200, 'u-olena')]}
+      <EntriesTable
+        entries={[item(inc('fi1', 100, 'u-me')), item(inc('fi2', 200, 'u-olena'))]}
         isLoading={false}
         isError={false}
         isDeleting={false}
@@ -419,7 +442,7 @@ describe('IncomeTable optional props', () => {
         onDelete={() => undefined}
         onEdit={() => undefined}
         members={DIR}
-        selection={{ selected: new Set(['fi1']), onToggle, onToggleAll }}
+        selection={{ selected: new Set(['income:fi1']), onToggle, onToggleAll }}
         onMove={onMove}
         moveLabel="Move to Personal"
         {...extra}
@@ -434,17 +457,19 @@ describe('IncomeTable optional props', () => {
     const boxes = screen.getAllByTestId<HTMLInputElement>('income-select')
     expect(boxes.map((b) => b.checked)).toEqual([true, false])
     fireEvent.click(boxes[1])
-    expect(onToggle).toHaveBeenCalledWith('fi2')
-    fireEvent.click(screen.getByTestId('income-select-all'))
+    expect(onToggle).toHaveBeenCalledWith('income:fi2')
+    fireEvent.click(screen.getByTestId('transactions-select-all'))
     expect(onToggleAll).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getAllByTestId('income-move-button')[0])
-    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: 'fi1' }))
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'income', entry: expect.objectContaining({ id: 'fi1' }) }),
+    )
   })
 
   it('shows a chip per row that has a payer', () => {
     render(
-      <IncomeTable
-        income={[inc('fi1', 100, 'u-me'), inc('fi2', 200)]}
+      <EntriesTable
+        entries={[item(inc('fi1', 100, 'u-me')), item(inc('fi2', 200))]}
         isLoading={false}
         isError={false}
         isDeleting={false}
@@ -458,11 +483,11 @@ describe('IncomeTable optional props', () => {
     expect(screen.getAllByTestId('member-chip')).toHaveLength(1)
   })
 
-  it('without the optional props nothing extra renders, and delete still reports the id', () => {
+  it('without the optional props nothing extra renders, and delete still reports the item', () => {
     const onDelete = vi.fn()
     render(
-      <IncomeTable
-        income={[inc('fi1', 100, 'u-me')]}
+      <EntriesTable
+        entries={[item(inc('fi1', 100, 'u-me'))]}
         isLoading={false}
         isError={false}
         isDeleting={false}
@@ -484,6 +509,11 @@ describe('IncomeTable optional props', () => {
 
     fireEvent.click(screen.getAllByTestId('income-edit-button')[1])
 
-    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'fi2', amount: 200 }))
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'income',
+        entry: expect.objectContaining({ id: 'fi2', amount: 200 }),
+      }),
+    )
   })
 })
