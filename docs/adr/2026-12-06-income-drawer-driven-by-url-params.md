@@ -1,6 +1,6 @@
 # The Income drawer is driven by `?add=income`, `?edit=<id>` and `space` URL params
 
-- **Status:** Accepted
+- **Status:** Superseded by [2026-12-17-income-merged-into-the-transactions-page](2026-12-17-income-merged-into-the-transactions-page.md)
 - **Date:** 2026-12-06
 - **Source:** orchestrator run `run_20261206_090258` (make the Income page the same as Transactions; extends the Transactions pattern)
 - **Code:** `src/lib/incomeDraft.ts`, `src/routes/income.tsx`
