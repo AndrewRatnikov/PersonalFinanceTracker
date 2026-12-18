@@ -39,6 +39,19 @@ export function formatMoney(value: number, currency: Currency, lang: Lang = getL
   return `${formatAmount(value, lang)} ${currencyLabel(currency, lang)}`
 }
 
+// formatMoney with an explicit sign: "+1,234.50 UAH", "−50.00 USD" (U+2212, as in
+// formatChangePercent); zero has no sign. Used for net figures such as the
+// Transactions summary.
+export function formatSignedMoney(
+  value: number,
+  currency: Currency,
+  lang: Lang = getLang(),
+): string {
+  if (value > 0) return `+${formatMoney(value, currency, lang)}`
+  if (value < 0) return `−${formatMoney(Math.abs(value), currency, lang)}`
+  return formatMoney(0, currency, lang)
+}
+
 // "65 UAH" / "65 грн" for whole numbers, "12.50 USD" / "12,50 USD" otherwise.
 // Used for short hints, chips, chart ticks and toasts.
 export function formatShortMoney(
