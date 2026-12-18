@@ -125,3 +125,37 @@ route types don't match. Cast the `beforeLoad` functions, as
 `as unknown as RouteComponent` (type import from `@tanstack/react-router`),
 not to React's `ComponentType`. Vitest doesn't type-check, so only `tsc`
 catches either error.
+
+## "Still loading" tests: wait for the other queries before asserting nothing happened
+
+A test that asserts something did *not* happen while one query is pending
+(no toast, no `navigate`, no summary) proves nothing if it asserts after one
+`await Promise.resolve()` or right after the first render. React Query
+delivers results through `notifyManager`, which uses `setTimeout(0)`, so at
+that point none of the page's other queries has settled either, and a page
+that acts too early on the wrong list would still pass. Leave only the query
+under test pending, wait until the others have resolved (`waitFor` on their
+mock being called, or on rows they produce), flush two macrotask ticks
+(`await act(() => new Promise((r) => setTimeout(r, 0)))`), and only then
+assert the negative.
+
+## Mocks of the router's `Link` must pass the other props through
+
+`vi.mock('@tanstack/react-router', ...)` with
+`Link: ({ to, children }) => <a href={to}>{children}</a>` drops
+`data-testid` and every other prop, so `getByTestId` on a link rendered by a
+shared component (for example `conversion-pending-settings-link` inside
+`ConversionPendingNote`) can never succeed. Spread the rest:
+`Link: ({ to, children, ...rest }) => <a href={to} {...rest}>{children}</a>`.
+
+## `list_devices` ordering test is flaky
+
+`src/test/sql/syncServer.permissions.test.ts` › "list_devices is ordered by
+created_at and includes removed devices" fails now and then with the
+second and third device swapped. The three devices are registered back to
+back and can share a `created_at`; `list_devices` then breaks the tie on
+`device_id`, a random UUID (`supabase/migrations/20261023000000_sync_server.sql`,
+`order by d.created_at, d.device_id`). A failure there on a change that
+touches no SQL, sync or device code is not a regression: re-run. The real
+fix (distinct timestamps in the test, or a stable tie-break) belongs to its
+own change.

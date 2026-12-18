@@ -98,7 +98,6 @@ export const en = {
     home: 'Home',
     analytics: 'Analytics',
     transactions: 'Transactions',
-    income: 'Income',
     recurring: 'Recurring',
     settings: 'Settings',
     navigation: 'Navigation',
@@ -402,6 +401,31 @@ export const en = {
     title: 'Transactions',
     subtitle: 'Manage and review your recent spending history.',
     clearFilter: 'Clear filter',
+    type: {
+      label: 'Type',
+      all: 'All',
+      expense: 'Expenses',
+      income: 'Income',
+    },
+    addMenu: {
+      label: 'What to add',
+      expense: 'Expense',
+      income: 'Income',
+    },
+    filterGroups: {
+      expense: 'Expenses',
+      income: 'Income',
+    },
+    summary: {
+      label: 'Totals',
+      in: 'In {amount}',
+      out: 'Out {amount}',
+      net: 'Net {amount}',
+    },
+    chipType: {
+      expense: 'Expenses',
+      income: 'Income',
+    },
   },
   drawer: {
     addTitle: 'Add transaction',
@@ -1321,6 +1345,10 @@ export const en = {
       other: '{count} entries moved',
     },
     failed: 'Could not move: {error}',
+    partialFailed: {
+      one: 'Moved {count} entry, then the move stopped: {error}',
+      other: 'Moved {count} entries, then the move stopped: {error}',
+    },
     selectAll: 'Select all on this page',
     selectRow: 'Select this entry',
     selected: {

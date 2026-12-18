@@ -16,13 +16,18 @@ export interface ExpenseDrawerInitial {
 
 /** The sanitised search params of /transactions. */
 export type TransactionsSearch = {
-  add?: 'expense'
+  add?: 'expense' | 'income'
   edit?: string
+  /** Only with a valid `edit`: the entry is an income entry. Absent = expense. */
+  kind?: 'income'
+  /** List type filter; absent = All. Never with add/edit. */
+  type?: 'expense' | 'income'
+  /** Expense prefill with `add: 'expense'`, or the list filter's category (with from/to). */
   category?: string
   amount?: string
   currency?: Currency
   description?: string
-  /** Which space the add drawer opens in; kept only with `add: 'expense'`. */
+  /** Which space the add drawer opens in; kept only with an `add` value. */
   space?: 'personal' | 'family'
   /** List filter (local dates, inclusive); valid only as a pair, never with add/edit. */
   from?: string
@@ -134,20 +139,32 @@ function validDescription(value: unknown): string | undefined {
 
 /**
  * validateSearch for /transactions: types and sanitises the drawer params.
- * A valid `edit` id wins and is returned alone; the prefill params are read
- * only together with `add=expense`. Without either, `from` + `to` (real dates,
- * `from <= to`) form the list filter, with an optional `category` id.
- * Anything invalid or unknown is dropped.
+ * A valid `edit` id wins and is returned alone (plus `kind: 'income'` for an
+ * income entry). `add=expense` keeps the prefill params and `space`;
+ * `add=income` keeps only `space`. Without either, `type` ('expense' |
+ * 'income') and `from` + `to` (real dates, `from <= to`, with an optional
+ * `category` id) form the list filter. Anything invalid or unknown is dropped.
+ * Category kinds are not checked here (the page does it once categories load).
  */
 export function validateTransactionsSearch(
   search: Record<string, unknown>,
 ): TransactionsSearch {
   const edit = validId(search.edit)
-  if (edit !== undefined) return { edit }
+  if (edit !== undefined) {
+    return search.kind === 'income' ? { edit, kind: 'income' } : { edit }
+  }
+  const space =
+    search.space === 'personal' || search.space === 'family' ? search.space : undefined
+  if (search.add === 'income') {
+    return space === undefined ? { add: 'income' } : { add: 'income', space }
+  }
   if (search.add !== 'expense') {
+    const filter: TransactionsSearch = {}
+    if (search.type === 'expense' || search.type === 'income') filter.type = search.type
     const { from, to } = search
-    if (!isIsoDate(from) || !isIsoDate(to) || from > to) return {}
-    const filter: TransactionsSearch = { from, to }
+    if (!isIsoDate(from) || !isIsoDate(to) || from > to) return filter
+    filter.from = from
+    filter.to = to
     const category = validId(search.category)
     if (category !== undefined) filter.category = category
     return filter
@@ -162,13 +179,11 @@ export function validateTransactionsSearch(
   if (currency !== undefined) result.currency = currency
   const description = validDescription(search.description)
   if (description !== undefined) result.description = description
-  if (search.space === 'personal' || search.space === 'family') {
-    result.space = search.space
-  }
+  if (space !== undefined) result.space = space
   return result
 }
 
-/** The list filter of the search; null without dates or while add/edit is present. */
+/** The list range/category filter of the search (not `type`); null without dates or while add/edit is present. */
 export function transactionsFilter(search: TransactionsSearch): TransactionsFilter | null {
   if (search.add !== undefined || search.edit !== undefined) return null
   if (search.from === undefined || search.to === undefined) return null

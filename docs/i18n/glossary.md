@@ -10,6 +10,9 @@ consistently; when a new string needs a term that is not here, add it.
 | Expense / Expenses | Витрата / Витрати |
 | Income | Дохід / Доходи |
 | Transaction / Transactions | Операція / Операції (nav: «Операції») |
+| In (summary) | Надійшло |
+| Out (summary) | Витрачено |
+| Net (summary) | Різниця |
 | Add transaction | Додати операцію |
 | Quick Add | Швидке додавання |
 | Category | Категорія |

@@ -103,7 +103,6 @@ export const uk: LocalizedMessages = {
     home: 'Головна',
     analytics: 'Аналітика',
     transactions: 'Операції',
-    income: 'Доходи',
     recurring: 'Регулярні платежі',
     settings: 'Налаштування',
     navigation: 'Навігація',
@@ -409,6 +408,31 @@ export const uk: LocalizedMessages = {
     title: 'Операції',
     subtitle: 'Переглядайте й керуйте історією своїх витрат.',
     clearFilter: 'Скинути фільтр',
+    type: {
+      label: 'Тип',
+      all: 'Усі',
+      expense: 'Витрати',
+      income: 'Доходи',
+    },
+    addMenu: {
+      label: 'Що додати',
+      expense: 'Витрата',
+      income: 'Дохід',
+    },
+    filterGroups: {
+      expense: 'Витрати',
+      income: 'Доходи',
+    },
+    summary: {
+      label: 'Підсумки',
+      in: 'Надійшло {amount}',
+      out: 'Витрачено {amount}',
+      net: 'Різниця {amount}',
+    },
+    chipType: {
+      expense: 'Витрати',
+      income: 'Доходи',
+    },
   },
   drawer: {
     addTitle: 'Додати операцію',
@@ -1372,6 +1396,12 @@ export const uk: LocalizedMessages = {
       other: 'Перенесено {count} запису',
     },
     failed: 'Не вдалося перенести: {error}',
+    partialFailed: {
+      one: 'Перенесено {count} запис, далі перенесення зупинилося: {error}',
+      few: 'Перенесено {count} записи, далі перенесення зупинилося: {error}',
+      many: 'Перенесено {count} записів, далі перенесення зупинилося: {error}',
+      other: 'Перенесено {count} запису, далі перенесення зупинилося: {error}',
+    },
     selectAll: 'Вибрати всі на цій сторінці',
     selectRow: 'Вибрати цей запис',
     selected: {

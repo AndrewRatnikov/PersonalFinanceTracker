@@ -1,10 +1,11 @@
 // No CONTRACT_GAPs: validateIncomeSearch and IncomeSearch are specified in the
-// Interface Contract (module: src/lib/incomeDraft.ts).
+// Interface Contract (module: src/lib/incomeDraft.ts); incomeRedirectSearch is
+// the new function used by the /income redirect (plan Approach section 1).
 
 import { describe, expect, it } from 'vitest'
 
 import type { IncomeSearch } from '@/lib/incomeDraft'
-import { validateIncomeSearch } from '@/lib/incomeDraft'
+import { incomeRedirectSearch, validateIncomeSearch } from '@/lib/incomeDraft'
 
 describe('validateIncomeSearch: add', () => {
   it('keeps add=income', () => {
@@ -93,5 +94,49 @@ describe('validateIncomeSearch: nothing else is kept', () => {
 
   it('drops filter params when there is no add or edit', () => {
     expect(validateIncomeSearch({ from: '2026-01-01', category: 'ic1' })).toEqual({})
+  })
+})
+
+describe('incomeRedirectSearch', () => {
+  it('an edit goes to ?edit=<id>&kind=income', () => {
+    expect(incomeRedirectSearch({ edit: 'i1' })).toEqual({ edit: 'i1', kind: 'income' })
+    expect(incomeRedirectSearch({ edit: 'other-9' })).toEqual({
+      edit: 'other-9',
+      kind: 'income',
+    })
+  })
+
+  it('edit wins over add and space', () => {
+    expect(
+      incomeRedirectSearch({ edit: 'i1', add: 'income', space: 'family' }),
+    ).toEqual({ edit: 'i1', kind: 'income' })
+  })
+
+  it('add=income keeps add and the space', () => {
+    expect(incomeRedirectSearch({ add: 'income', space: 'family' })).toEqual({
+      add: 'income',
+      space: 'family',
+    })
+    expect(incomeRedirectSearch({ add: 'income', space: 'personal' })).toEqual({
+      add: 'income',
+      space: 'personal',
+    })
+  })
+
+  it('add=income without a space has no space key', () => {
+    const result = incomeRedirectSearch({ add: 'income' })
+
+    expect(result).toEqual({ add: 'income' })
+    expect('space' in result).toBe(false)
+  })
+
+  it('anything else becomes the Income type filter', () => {
+    expect(incomeRedirectSearch({})).toEqual({ type: 'income' })
+  })
+
+  it('a validated bad link ends on the Income type filter too', () => {
+    expect(incomeRedirectSearch(validateIncomeSearch({ edit: 'a b', foo: 1 }))).toEqual({
+      type: 'income',
+    })
   })
 })
