@@ -4,21 +4,46 @@ import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
 
-interface CategoryFilterProps {
+/** One headed group of the dropdown (e.g. the expense or income categories). */
+export interface CategoryFilterGroup {
+  kind: 'expense' | 'income'
+  label: string
   categories: Array<Category>
+}
+
+interface CategoryFilterProps {
+  categories?: Array<Category>
   value: string | null
   onChange: (value: string) => void
+  /** When given, the options are these headed groups instead of `categories`. */
+  groups?: ReadonlyArray<CategoryFilterGroup>
+}
+
+function CategoryItem({ category }: { category: Category }) {
+  return (
+    <SelectItem value={category.id}>
+      <div className="flex items-center gap-2">
+        {category.icon && (
+          <span className="w-4 text-center">{category.icon}</span>
+        )}
+        <span>{category.name}</span>
+      </div>
+    </SelectItem>
+  )
 }
 
 export function CategoryFilter({
-  categories,
+  categories = [],
   value,
   onChange,
+  groups,
 }: CategoryFilterProps) {
   const { t } = useT()
   return (
@@ -35,16 +60,19 @@ export function CategoryFilter({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">{t('transactions.allCategories')}</SelectItem>
-          {categories.map((cat) => (
-            <SelectItem key={cat.id} value={cat.id}>
-              <div className="flex items-center gap-2">
-                {cat.icon && (
-                  <span className="w-4 text-center">{cat.icon}</span>
-                )}
-                <span>{cat.name}</span>
-              </div>
-            </SelectItem>
-          ))}
+          {groups === undefined
+            ? categories.map((cat) => <CategoryItem key={cat.id} category={cat} />)
+            : groups.map((group) => (
+                <SelectGroup
+                  key={group.kind}
+                  data-testid={`category-filter-group-${group.kind}`}
+                >
+                  <SelectLabel>{group.label}</SelectLabel>
+                  {group.categories.map((cat) => (
+                    <CategoryItem key={cat.id} category={cat} />
+                  ))}
+                </SelectGroup>
+              ))}
         </SelectContent>
       </Select>
     </div>
