@@ -4,6 +4,7 @@
 // localDb.moveRecords is reached at call time (test mocks may be partial).
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { moveRecords } from '../localDb'
@@ -33,11 +34,28 @@ const INVALIDATED = [
   'budgets',
 ]
 
+export interface MoveGroupsResult {
+  /** Records moved across all groups that succeeded. */
+  moved: number
+  /** Types whose call succeeded, in call order. */
+  done: Array<MoveRecordType>
+  /** The type whose call failed (the run stopped there), or null. */
+  failed: MoveRecordType | null
+}
+
 export function useMoveRecords(): {
   direction: 'to-family' | 'to-personal' | null
   disabled: boolean
   isPending: boolean
   move: (type: MoveRecordType, ids: Array<string>) => Promise<boolean>
+  /**
+   * One moveRecords call per non-empty group, in order, stopping at the first
+   * failure; exactly one toast for the whole run. null (nothing done) without
+   * a direction, when disabled or when every group is empty.
+   */
+  moveGroups: (
+    groups: ReadonlyArray<{ type: MoveRecordType; ids: Array<string> }>,
+  ) => Promise<MoveGroupsResult | null>
 } {
   const { t, plural } = useT()
   const queryClient = useQueryClient()
@@ -45,6 +63,8 @@ export function useMoveRecords(): {
   const direction = family === null ? null : isFamily ? 'to-personal' : 'to-family'
   const disabled =
     readOnly || (direction === 'to-family' && family !== null && family.readOnly)
+
+  const [groupsPending, setGroupsPending] = useState(false)
 
   const mutation = useMutation({
     mutationFn: (input: { type: MoveRecordType; ids: Array<string> }) => {
@@ -69,5 +89,51 @@ export function useMoveRecords(): {
     }
   }
 
-  return { direction, disabled, isPending: mutation.isPending, move }
+  const moveGroups = async (
+    groups: ReadonlyArray<{ type: MoveRecordType; ids: Array<string> }>,
+  ): Promise<MoveGroupsResult | null> => {
+    const todo = groups.filter((g) => g.ids.length > 0)
+    if (direction === null || disabled || todo.length === 0) return null
+    const outcome: MoveGroupsResult = { moved: 0, done: [], failed: null }
+    let error: unknown = null
+    setGroupsPending(true)
+    try {
+      for (const group of todo) {
+        try {
+          const result = await mutation.mutateAsync({ type: group.type, ids: group.ids })
+          outcome.moved += result.moved
+          outcome.done.push(group.type)
+        } catch (err) {
+          outcome.failed = group.type
+          error = err
+          break
+        }
+      }
+      if (outcome.done.length > 0) {
+        await Promise.all(
+          INVALIDATED.map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+        )
+      }
+      if (outcome.failed === null) {
+        toast.success(plural('move.done', outcome.moved))
+      } else if (outcome.done.length === 0) {
+        toast.error(t('move.failed', { error: moveErrorText(error) }))
+      } else {
+        toast.error(
+          plural('move.partialFailed', outcome.moved, { error: moveErrorText(error) }),
+        )
+      }
+      return outcome
+    } finally {
+      setGroupsPending(false)
+    }
+  }
+
+  return {
+    direction,
+    disabled,
+    isPending: groupsPending || mutation.isPending,
+    move,
+    moveGroups,
+  }
 }
