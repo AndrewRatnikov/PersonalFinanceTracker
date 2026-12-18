@@ -466,6 +466,19 @@ describe('list, rename and remove devices', () => {
     expectOk(await rpc('register_device', { p_device_id: first, p_label: 'First' }))
     expectOk(await rpc('register_device', { p_device_id: second, p_label: 'Second' }))
     expectOk(await rpc('register_device', { p_device_id: third, p_label: 'Third' }))
+    // Back-to-back registrations can share a created_at (PGlite's clock is
+    // coarse), and list_devices then breaks the tie on the random device_id.
+    // Pin distinct timestamps so the order under test is created_at alone.
+    await ctx.admin(
+      `update public.devices
+          set created_at = case device_id
+                when $1::uuid then now() - interval '3 minutes'
+                when $2::uuid then now() - interval '2 minutes'
+                when $3::uuid then now() - interval '1 minute'
+              end
+        where device_id in ($1::uuid, $2::uuid, $3::uuid)`,
+      [first, second, third],
+    )
     expectOk(await rpc('remove_device', { p_device_id: second }))
 
     const list = expectOk<
