@@ -195,9 +195,10 @@ export interface CategoryDetailData {
   largest: Array<DetailEntry>
 }
 
-export type SeeAllLink =
-  | { to: '/transactions'; search: { category?: string; from: string; to: string } }
-  | { to: '/income' }
+export type SeeAllLink = {
+  to: '/transactions'
+  search: { type: EntryKind; category?: string; from: string; to: string }
+}
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -684,10 +685,10 @@ export function categoryDetail(
   }
 }
 
-/** "See all transactions": expenses go to the filtered list, income to /income. */
+/** "See all transactions": the list filtered to the kind, the period and (except Other) the category. */
 export function categorySeeAll(kind: EntryKind, key: string, period: Period): SeeAllLink {
-  if (kind === 'income') return { to: '/income' }
-  const search: { category?: string; from: string; to: string } = {
+  const search: SeeAllLink['search'] = {
+    type: kind,
     from: period.from,
     to: period.to,
   }

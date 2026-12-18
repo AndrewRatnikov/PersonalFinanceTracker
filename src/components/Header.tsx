@@ -6,7 +6,6 @@ import {
   Menu,
   Repeat,
   Settings,
-  TrendingUp,
   UserRound,
 } from 'lucide-react'
 import { BrandIcon } from './BrandIcon'
@@ -31,7 +30,7 @@ import { SpaceChip, SpaceSwitcher } from '@/components/space/SpaceSwitcher'
 import { PAGE_FRAME_CLASS } from '@/components/PageContainer'
 
 interface NavLink {
-  to: '/' | '/analytics' | '/transactions' | '/income' | '/recurring' | '/settings'
+  to: '/' | '/analytics' | '/transactions' | '/recurring' | '/settings'
   icon: typeof Home
   label: MessageKey
   testId?: string
@@ -41,7 +40,6 @@ const NAV_LINKS: ReadonlyArray<NavLink> = [
   { to: '/', icon: Home, label: 'nav.home' },
   { to: '/analytics', icon: BarChart3, label: 'nav.analytics' },
   { to: '/transactions', icon: List, label: 'nav.transactions' },
-  { to: '/income', icon: TrendingUp, label: 'nav.income' },
   {
     to: '/recurring',
     icon: Repeat,

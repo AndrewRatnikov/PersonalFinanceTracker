@@ -211,17 +211,10 @@ function CategoryDetail({
         </section>
 
         <Button asChild variant="outline" className="w-full">
-          {link.to === '/transactions' ? (
-            <Link to="/transactions" search={link.search} data-testid="analytics-detail-see-all">
-              {t('analytics.detail.seeAll')}
-              <ChevronRight aria-hidden="true" />
-            </Link>
-          ) : (
-            <Link to="/income" data-testid="analytics-detail-see-all">
-              {t('analytics.detail.seeAll')}
-              <ChevronRight aria-hidden="true" />
-            </Link>
-          )}
+          <Link to={link.to} search={link.search} data-testid="analytics-detail-see-all">
+            {t('analytics.detail.seeAll')}
+            <ChevronRight aria-hidden="true" />
+          </Link>
         </Button>
       </>
     )
