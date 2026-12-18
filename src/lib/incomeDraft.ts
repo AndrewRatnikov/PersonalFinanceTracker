@@ -1,5 +1,8 @@
 // URL search params of the Income page: which drawer is open. Pure, no React.
 // Smaller than the Transactions set: no prefill and no list-filter params.
+// /income is now only a redirect to /transactions (incomeRedirectSearch).
+
+import type { TransactionsSearch } from './expenseDraft'
 
 export type IncomeSearch = {
   add?: 'income'
@@ -21,4 +24,15 @@ export function validateIncomeSearch(search: Record<string, unknown>): IncomeSea
   const result: IncomeSearch = { add: 'income' }
   if (space === 'personal' || space === 'family') result.space = space
   return result
+}
+
+/** Where /income sends an old link: edit wins, then add=income (+space), else the Income type filter. */
+export function incomeRedirectSearch(search: IncomeSearch): TransactionsSearch {
+  if (search.edit !== undefined) return { edit: search.edit, kind: 'income' }
+  if (search.add === 'income') {
+    return search.space === undefined
+      ? { add: 'income' }
+      : { add: 'income', space: search.space }
+  }
+  return { type: 'income' }
 }
