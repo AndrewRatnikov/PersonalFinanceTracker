@@ -117,11 +117,21 @@ describe('findSmallControlFonts: reported', () => {
   })
 
   it('reports a small size in either branch of a conditional', () => {
-    const source = wrap(
-      "<input className={compact ? 'text-sm' : 'text-base'} />",
-    )
-
-    expect(findSmallControlFonts(source)).toHaveLength(1)
+    expect(
+      findSmallControlFonts(
+        wrap("<input className={compact ? 'text-sm' : 'h-8'} />"),
+      ),
+    ).toHaveLength(1)
+    expect(
+      findSmallControlFonts(
+        wrap("<input className={compact ? 'h-8' : 'text-sm'} />"),
+      ),
+    ).toHaveLength(1)
+    expect(
+      findSmallControlFonts(
+        wrap("<input className={compact ? 'text-base' : 'text-sm'} />"),
+      ),
+    ).toHaveLength(1)
   })
 
   it('reports a small size behind && and ||', () => {
