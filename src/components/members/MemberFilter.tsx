@@ -26,7 +26,7 @@ export function MemberFilter({
         data-testid="member-filter"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm"
+        className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-base sm:text-sm"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

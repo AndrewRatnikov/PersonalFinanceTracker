@@ -316,7 +316,7 @@ function AutoLockCard() {
         <select
           id="auto-lock-select"
           data-testid="auto-lock-select"
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="h-9 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm"
           value={String(value)}
           onChange={(e) => void handleChange(e.target.value)}
         >
