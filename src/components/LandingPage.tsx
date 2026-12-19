@@ -382,7 +382,11 @@ export default function LandingPage() {
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-6">
               {t('landing.privacy.title')}
             </h2>
-            <p className="text-muted-foreground mb-4">{t('landing.privacy.body')}</p>
+            <p className="text-muted-foreground mb-4">
+              <SyncAvailable fallback={t('landing.privacy.body')}>
+                {t('landing.privacy.bodySync')}
+              </SyncAvailable>
+            </p>
             <p
               data-testid="landing-exchange-rates-note"
               className="text-sm text-muted-foreground mb-8"
@@ -510,6 +514,14 @@ export default function LandingPage() {
             {t('landing.pricing.title')}
           </h2>
           <p className="text-muted-foreground max-w-md mb-10">{t('landing.pricing.body')}</p>
+          <SyncAvailable>
+            <p
+              data-testid="landing-pricing-sync-note"
+              className="text-muted-foreground max-w-md mb-10"
+            >
+              {t('landing.pricing.syncNote')}
+            </p>
+          </SyncAvailable>
 
           <Card className="w-full max-w-sm bg-card/60 backdrop-blur-sm">
             <div className="px-6 flex flex-col items-center">

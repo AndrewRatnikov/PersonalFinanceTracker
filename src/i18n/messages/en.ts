@@ -162,14 +162,14 @@ export const en = {
     },
     encryption: {
       title: 'AES-GCM encryption',
-      body: "Your password never leaves your device. It's used to derive a key via PBKDF2 (200,000 iterations) with a device-scoped salt — industry-standard key stretching that makes brute-force attacks impractical.",
+      body: "Your password never leaves your device. A random key encrypts your data, and only your password (through PBKDF2, 600,000 iterations) or the recovery key you save can unlock it.",
       step1: {
         title: 'You enter a password',
         body: 'Stays in-browser, never transmitted',
       },
       step2: {
-        title: 'PBKDF2 derives an encryption key',
-        body: '200k iterations, device-scoped salt',
+        title: 'PBKDF2 unlocks your data key',
+        body: '600k iterations, random salt',
       },
       step3: {
         title: 'AES-GCM encrypts your data',
@@ -177,13 +177,14 @@ export const en = {
       },
       step4: {
         title: 'Encrypted blobs stored locally',
-        body: 'Unreadable without your password',
+        body: 'Unreadable without your password or recovery key',
       },
     },
     privacy: {
       eyebrow: 'Privacy',
       title: 'Your data, encrypted, on your device',
       body: "There is no account to create. Your financial data never touches any server: it lives in your browser's IndexedDB, encrypted before it's written.",
+      bodySync: "You don't need an account unless you want sync. Your data lives in your browser's IndexedDB, encrypted before it's written. With sync on, our server stores only encrypted copies it can't read.",
       ratesNote: 'Exchange rates come from the National Bank of Ukraine; only dates are sent, never amounts.',
       bullet1: 'Password never stored, never transmitted',
       bullet2: 'Zero financial data on MinimaSpend servers',
@@ -219,7 +220,7 @@ export const en = {
       },
       offline: {
         title: 'PWA · works offline',
-        body: 'Install it on your home screen. Log expenses on the subway or in a dead-zone — it syncs nothing, needs nothing.',
+        body: 'Install it on your home screen. Log expenses on the subway or in a dead zone: everything works without a connection.',
       },
       categories: {
         title: 'Default categories',
@@ -248,10 +249,11 @@ export const en = {
       row6: '2024-01-13,850.00,UAH,Rent,Jan rent',
     },
     pricing: {
-      title: 'Free. No asterisk.',
-      body: "MinimaSpend is free to use. There's no premium tier, no feature gating, and no ads — because the model doesn't depend on your data.",
+      title: 'Free to use.',
+      body: "Tracking, budgets, analytics, backups and CSV on your device are free, forever. No ads, ever, because the model doesn't depend on your data.",
+      syncNote: 'Optional encrypted sync and the Family space are free during the beta and may become a paid add-on later.',
       price: '$0',
-      forever: 'forever',
+      forever: 'forever, for the app on your device',
       item1: 'Unlimited expenses & income entries',
       item2: 'All analytics & charts',
       item3: 'Budget tracking per category',
