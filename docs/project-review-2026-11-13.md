@@ -62,6 +62,8 @@ Everything runs in jsdom with a mocked IndexedDB. The riskiest paths (WebCrypto,
 
 **Fix:** reword before turning the flags on. Add it to `docs/release/accounts-sync-family-checklist.md`.
 
+**Done** (2026-12-19, PR #TBD): the landing copy is true with and without sync; the pricing note and privacy intro switch with it.
+
 ### 7. No error reporting
 
 The go-live checklist says to watch client error reports, but no reporting was found in the code. Once sync is live, failures on users' devices will be invisible.
