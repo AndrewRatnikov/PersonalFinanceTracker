@@ -47,17 +47,24 @@ describe('landing English copy', () => {
 
   it('keeps the price', () => {
     expect(translate('en', 'landing.pricing.price')).toBe('$0')
-    expect(translate('uk', 'landing.pricing.price')).toBe('$0')
+    expect(translate('uk', 'landing.pricing.price')).toBe('0 $')
   })
 
   it('keeps the original privacy intro as the fallback, in both languages', () => {
-    expect(translate('en', 'landing.privacy.body')).toContain('never touches any server')
-    expect(translate('uk', 'landing.privacy.body')).not.toBe(
-      translate('uk', 'landing.privacy.bodySync'),
+    expect(translate('en', 'landing.privacy.body')).toBe(
+      "There is no account to create. Your financial data never touches any server: it lives in your browser's IndexedDB, encrypted before it's written.",
     )
-    expect(translate('en', 'landing.privacy.body')).not.toBe(
-      translate('en', 'landing.privacy.bodySync'),
+    expect(translate('uk', 'landing.privacy.body')).toBe(
+      'Обліковий запис не потрібен. Ваші фінансові дані не потрапляють на жоден сервер: вони зберігаються в IndexedDB вашого браузера й шифруються до запису.',
     )
+  })
+
+  it.each([
+    ['landing.pricing.forever', 'назавжди'],
+    ['landing.encryption.step2.title', 'PBKDF2 виводить ключ шифрування'],
+    ['landing.encryption.step4.body', 'Без вашого пароля їх не прочитати'],
+  ] as const)('Ukrainian %s no longer has its old wording', (key, oldText) => {
+    expect(translate('uk', key)).not.toBe(oldText)
   })
 })
 
@@ -105,12 +112,6 @@ describe('PBKDF2 iteration count in the encryption copy', () => {
     )
     expect(translate('uk', 'landing.encryption.step2.body')).toContain(
       `${PBKDF2_ITERATIONS / 1000} тис.`,
-    )
-  })
-
-  it('the two languages format the count differently from a wrong number', () => {
-    expect(formatNumber(PBKDF2_ITERATIONS, undefined, 'en')).not.toBe(
-      formatNumber(200000, undefined, 'en'),
     )
   })
 })

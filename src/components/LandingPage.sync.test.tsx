@@ -141,7 +141,7 @@ describe.each(LANGS)('landing pricing and privacy intro (%s)', (lang) => {
 
     expect(screen.getByText(translate(lang, 'landing.pricing.title'))).toBeTruthy()
     expect(screen.getByText(translate(lang, 'landing.pricing.body'))).toBeTruthy()
-    expect(document.body.textContent).toContain(translate(lang, 'landing.pricing.forever'))
+    expect(screen.getByText(translate(lang, 'landing.pricing.forever'))).toBeTruthy()
     expect(screen.queryByTestId('landing-pricing-sync-note')).toBeNull()
     expect(screen.getByText(translate(lang, 'landing.privacy.body'))).toBeTruthy()
     expect(screen.queryByText(translate(lang, 'landing.privacy.bodySync'))).toBeNull()
