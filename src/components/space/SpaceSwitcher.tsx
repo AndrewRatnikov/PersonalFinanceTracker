@@ -46,7 +46,7 @@ function SpaceSyncState({
         role="img"
         aria-label={label}
         title={label}
-        className="inline-flex h-9 w-9 items-center justify-center text-destructive"
+        className="inline-flex h-9 w-9 shrink-0 items-center justify-center text-destructive"
       >
         <CloudAlert className="h-5 w-5" />
       </span>
@@ -89,7 +89,7 @@ function SpaceSyncState({
       role="img"
       aria-label={label}
       title={label}
-      className={`inline-flex h-9 w-9 items-center justify-center ${
+      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center ${
         problem ? 'text-destructive' : 'text-muted-foreground'
       }`}
     >
@@ -165,6 +165,11 @@ export function SpaceSwitcher({ variant }: { variant: 'header' | 'nav' }) {
   )
 }
 
+// On phones a 36 px pill with a 44 px tap area: the `after:` box is measured
+// from inside the 1 px border, so 34 + 2 * 5 = 44.
+const CHIP_CLASS =
+  "md:hidden relative inline-flex h-9 min-w-0 max-w-[7rem] shrink items-center gap-1 rounded-full border px-2 text-sm font-medium after:absolute after:inset-x-0 after:-inset-y-[5px] after:content-[''] sm:h-11 sm:max-w-[9rem] sm:px-3 sm:after:hidden"
+
 // Mobile: the current space name; a tap switches to the other space.
 export function SpaceChip() {
   const { t } = useT()
@@ -179,12 +184,12 @@ export function SpaceChip() {
       data-testid="space-chip"
       aria-label={t('space.chipLabel', { name })}
       onClick={() => switchTo(other)}
-      className={`md:hidden inline-flex min-h-11 max-w-[9rem] items-center gap-1 rounded-full border px-3 text-sm font-medium ${
+      className={`${CHIP_CLASS} ${
         isFamily ? 'border-primary/60 text-primary' : 'text-muted-foreground'
       }`}
     >
       {isFamily && <Users className="h-4 w-4 shrink-0" aria-hidden="true" />}
-      <span className="truncate">{name}</span>
+      <span className="min-w-0 truncate">{name}</span>
     </button>
   )
 }

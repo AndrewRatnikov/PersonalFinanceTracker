@@ -288,16 +288,30 @@ export default function Header() {
             </nav>
           </SheetContent>
         </Sheet>
-        <h1 className="text-xl font-bold tracking-tight">
+        <h1 className="min-w-0 shrink text-xl font-bold tracking-tight">
           <Link
             to="/"
-            className="flex items-center gap-2 hover:text-primary transition-colors"
+            data-testid="header-title-link"
+            className="flex min-w-0 items-center gap-2 hover:text-primary transition-colors"
           >
-            <BrandIcon size={22} />
-            MinimaSpend
+            <span className="shrink-0">
+              <BrandIcon size={22} />
+            </span>
+            {/* Below 400 px only the icon shows; the name stays for screen readers. */}
+            <span
+              data-testid="header-wordmark"
+              className="sr-only min-[400px]:not-sr-only min-[400px]:min-w-0"
+            >
+              <span className="block truncate">MinimaSpend</span>
+            </span>
           </Link>
         </h1>
-        <div className="ml-auto flex items-center gap-1">
+        {/* Takes all the remaining width, so the space chip (its only shrinkable
+            child) gives way before the title does. */}
+        <div
+          data-testid="header-actions"
+          className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 pl-1"
+        >
           <SpaceChip />
           <SpaceSwitcher variant="header" />
           <SyncIndicator />
