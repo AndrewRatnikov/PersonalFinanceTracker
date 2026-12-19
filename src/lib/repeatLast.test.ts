@@ -10,6 +10,7 @@ import { formatShortMoney } from '@/lib/money'
 import {
   repeatLastCandidates,
   repeatLastLabel,
+  repeatLastLabelParts,
   repeatLastText,
 } from '@/lib/repeatLast'
 
@@ -234,4 +235,88 @@ describe('repeatLastText and repeatLastLabel', () => {
     )
     expect(repeatLastLabel(candidate)).toBe('Coffee · 65 UAH')
   })
+})
+
+describe('repeatLastLabelParts', () => {
+  const candidate: RepeatCandidate = {
+    key: 'coffee|cat-coffee|65|UAH',
+    description: 'Coffee',
+    categoryId: 'cat-coffee',
+    amount: 65,
+    currency: 'UAH',
+    lastUsed: ago(1),
+  }
+
+  it('splits the icon and description from the amount', () => {
+    expect(repeatLastLabelParts(candidate, COFFEE)).toEqual({
+      name: '☕ Coffee',
+      amount: ' · 65 UAH',
+    })
+  })
+
+  it('another candidate gives another split', () => {
+    expect(
+      repeatLastLabelParts(
+        { ...candidate, description: 'Hosting', amount: 12.5, currency: 'USD' },
+        COFFEE,
+      ),
+    ).toEqual({ name: '☕ Hosting', amount: ' · 12.50 USD' })
+  })
+
+  it('uses the category name when there is no description', () => {
+    expect(
+      repeatLastLabelParts({ ...candidate, description: '' }, { id: 'cat-x', name: 'Taxi', icon: '🚕' }),
+    ).toEqual({ name: '🚕 Taxi', amount: ' · 65 UAH' })
+  })
+
+  it('has no icon prefix when the category has none or is unknown', () => {
+    expect(repeatLastLabelParts(candidate, { ...COFFEE, icon: null })).toEqual({
+      name: 'Coffee',
+      amount: ' · 65 UAH',
+    })
+    expect(repeatLastLabelParts(candidate)).toEqual({
+      name: 'Coffee',
+      amount: ' · 65 UAH',
+    })
+  })
+
+  it('with neither a description nor a category name the amount is just the money', () => {
+    expect(repeatLastLabelParts({ ...candidate, description: '' })).toEqual({
+      name: '',
+      amount: '65 UAH',
+    })
+  })
+
+  it('an icon with no name gives the icon as the name and a spaced amount', () => {
+    expect(
+      repeatLastLabelParts(
+        { ...candidate, description: '' },
+        { id: 'cat-x', name: '', icon: '🚕' },
+      ),
+    ).toEqual({ name: '🚕', amount: ' 65 UAH' })
+  })
+
+  it('keeps a long unbroken description whole in the name part', () => {
+    const url = 'https://example.com/a/very/long/path/with/no/spaces/at/all'
+
+    const parts = repeatLastLabelParts({ ...candidate, description: url }, COFFEE)
+
+    expect(parts.name).toBe(`☕ ${url}`)
+    expect(parts.amount).toBe(' · 65 UAH')
+  })
+
+  it.each([
+    [{ ...candidate }, COFFEE],
+    [{ ...candidate, description: '', amount: 7.5 }, { id: 'cat-x', name: 'Taxi', icon: '🚕' }],
+    [{ ...candidate, description: '' }, undefined],
+    [{ ...candidate, description: '' }, { id: 'cat-x', name: '', icon: '🚕' }],
+    [{ ...candidate, description: 'Tea', currency: 'USD' as const }, { ...COFFEE, icon: null }],
+  ] as Array<[RepeatCandidate, Category | undefined]>)(
+    'name + amount equals repeatLastLabel (case %#)',
+    (cand, category) => {
+      const { name, amount } = repeatLastLabelParts(cand, category)
+
+      expect(name + amount).toBe(repeatLastLabel(cand, category))
+    },
+  )
 })

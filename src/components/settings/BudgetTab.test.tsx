@@ -2,12 +2,15 @@
 // budget row have no data-testid in the Interface Contract; they are queried
 // by role/name ("Save", "Remove budget", "Remove") and placeholder ("Limit"),
 // one per category in the order of the categories prop.
+// (Mobile-layout run: the contract now has budget-row-limit, budget-row-save and
+// budget-row-delete; the new layout cases use them, the older cases keep the
+// role/placeholder queries unchanged.)
 // CONTRACT_GAP: the exact wording of the "saved in another currency" line is
 // not fixed ("e.g." in the plan), so only "Saved in <currency>" and
 // "converted to <main>" are asserted.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type * as AppSettings from '@/lib/appSettings'
@@ -273,5 +276,158 @@ describe('BudgetTab empty state', () => {
     const tab = await screen.findByTestId('budget-tab')
     expect(tab.textContent).toContain('No categories yet')
     expect(screen.queryAllByTestId('budget-row-currency')).toHaveLength(0)
+  })
+})
+
+describe('BudgetTab row layout on phones', () => {
+  const tokens = (el: Element) =>
+    (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
+
+  it('wraps the row below sm and keeps one line from sm up', async () => {
+    renderTab()
+    await settled()
+
+    const rows = screen.getAllByTestId('budget-row')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      for (const token of [
+        'flex',
+        'flex-wrap',
+        'items-center',
+        'gap-x-3',
+        'gap-y-2',
+        'sm:flex-nowrap',
+        'px-3',
+        'py-2.5',
+      ]) {
+        expect(tokens(row), token).toContain(token)
+      }
+    }
+  })
+
+  it('shows the category name on its own, truncating, with room to shrink', async () => {
+    renderTab()
+    await settled()
+
+    const names = screen.getAllByTestId('budget-row-name')
+    expect(names.map((n) => n.textContent)).toEqual(['Food', 'Fun'])
+    for (const name of names) expect(tokens(name)).toContain('truncate')
+    const nameBlock = screen.getAllByTestId('budget-row')[0].querySelector('.min-w-0.flex-1')
+    expect(nameBlock).not.toBeNull()
+    expect(nameBlock?.contains(names[0])).toBe(true)
+  })
+
+  it('the controls take a full second line below sm and fit content from sm up', async () => {
+    renderTab()
+    await settled()
+
+    for (const controls of screen.getAllByTestId('budget-row-controls')) {
+      for (const token of ['flex', 'w-full', 'items-center', 'gap-2', 'sm:w-auto']) {
+        expect(tokens(controls), token).toContain(token)
+      }
+    }
+  })
+
+  it('the controls hold the limit input, the currency and Save, in the row', async () => {
+    renderTab()
+    await settled()
+
+    const row = screen.getAllByTestId('budget-row')[0]
+    const controls = within(row).getByTestId('budget-row-controls')
+    expect(row.contains(controls)).toBe(true)
+    expect(controls.contains(within(row).getByTestId('budget-row-limit'))).toBe(true)
+    expect(controls.contains(within(row).getByTestId('budget-row-currency'))).toBe(true)
+    expect(controls.contains(within(row).getByTestId('budget-row-save'))).toBe(true)
+    expect(controls.contains(within(row).getByTestId('budget-row-name'))).toBe(false)
+  })
+
+  it('the limit input is 16 px below sm, grows on phones and is w-28 from sm up', async () => {
+    renderTab()
+    await settled()
+
+    const limit = screen.getAllByTestId('budget-row-limit')[0]
+    expect(limit.tagName).toBe('INPUT')
+    for (const token of [
+      'h-8',
+      'min-w-0',
+      'flex-1',
+      'text-base',
+      'sm:w-28',
+      'sm:flex-none',
+      'sm:text-sm',
+    ]) {
+      expect(tokens(limit), token).toContain(token)
+    }
+    expect(tokens(limit)).not.toContain('text-sm')
+    expect(tokens(limit)).not.toContain('w-28')
+  })
+
+  it('the currency code never shrinks', async () => {
+    renderTab()
+    await settled()
+
+    for (const el of screen.getAllByTestId('budget-row-currency')) {
+      expect(tokens(el)).toContain('shrink-0')
+    }
+  })
+
+  it('the testids point at the right controls: one limit and Save per row', async () => {
+    renderTab()
+    await settled()
+
+    const limits = screen.getAllByTestId<HTMLInputElement>('budget-row-limit')
+    const saves = screen.getAllByTestId<HTMLButtonElement>('budget-row-save')
+    expect(limits).toHaveLength(2)
+    expect(saves).toHaveLength(2)
+    expect(saves[0].tagName).toBe('BUTTON')
+    expect(limits[0]).toBe(limitInput(0))
+    expect(saves[1]).toBe(saveButton(1))
+  })
+
+  it('the Save testid saves the typed limit of its own row', async () => {
+    renderTab()
+    await settled()
+
+    fireEvent.change(screen.getAllByTestId('budget-row-limit')[1], { target: { value: '33' } })
+    fireEvent.click(screen.getAllByTestId('budget-row-save')[1])
+
+    await waitFor(() => {
+      expect(upsertBudget).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(upsertBudget).mock.calls[0][0]).toEqual({
+      categoryId: 'c2',
+      monthlyLimit: 33,
+      currency: 'UAH',
+    })
+  })
+
+  it('the delete button exists only for a saved budget and sits in the controls', async () => {
+    vi.mocked(getAllBudgets).mockResolvedValue([stored()])
+    renderTab()
+    await settled()
+
+    const rows = screen.getAllByTestId('budget-row')
+    const withBudget = within(rows[0])
+    const without = within(rows[1])
+    expect(withBudget.getByTestId('budget-row-controls').contains(withBudget.getByTestId('budget-row-delete'))).toBe(true)
+    expect(without.queryByTestId('budget-row-delete')).toBeNull()
+    expect(screen.getAllByTestId('budget-row-delete')).toHaveLength(1)
+  })
+
+  it('the delete testid opens the same confirmation as before', async () => {
+    vi.mocked(getAllBudgets).mockResolvedValue([stored()])
+    renderTab([FOOD])
+    await waitFor(() => {
+      expect(limitInput(0).value).toBe('500')
+    })
+
+    fireEvent.click(screen.getByTestId('budget-row-delete'))
+    expect(deleteBudget).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => {
+      expect(deleteBudget).toHaveBeenCalledTimes(1)
+    })
+    expect(vi.mocked(deleteBudget).mock.calls[0][0]).toBe('b1')
   })
 })

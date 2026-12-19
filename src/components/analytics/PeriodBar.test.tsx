@@ -4,6 +4,8 @@
 // analyticsPeriod.test.ts (validateCustomRange) and here only through the
 // messages an input can actually produce (both dates, start after end, end in
 // the future).
+// Mobile-layout run: the "wrapping preset group" block asserts class tokens
+// (jsdom has no layout).
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -200,6 +202,52 @@ describe('PeriodBar preset chips', () => {
   })
 })
 
+describe('PeriodBar preset group wraps instead of scrolling', () => {
+  const tokens = (el: Element) =>
+    (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
+
+  it('is a wrapping flex group that never grows past its container', () => {
+    renderBar(DEC)
+
+    const group = screen.getByTestId('analytics-preset-group')
+    expect(group.getAttribute('role')).toBe('group')
+    for (const token of ['flex', 'w-fit', 'max-w-full', 'flex-wrap', 'gap-1', 'rounded-lg', 'bg-muted', 'p-1']) {
+      expect(tokens(group), token).toContain(token)
+    }
+  })
+
+  it('holds every preset and the Custom chip, all still buttons with aria-pressed', () => {
+    renderBar(DEC)
+
+    const group = screen.getByTestId('analytics-preset-group')
+    for (const id of [...PRESETS, 'custom'] as const) {
+      const el = chip(id)
+      expect(group.contains(el), id).toBe(true)
+      expect(el.tagName).toBe('BUTTON')
+      expect(el.getAttribute('aria-pressed'), id).not.toBeNull()
+    }
+  })
+
+  it('no element of the bar scrolls sideways', () => {
+    renderBar(DEC)
+    fireEvent.click(chip('custom'))
+
+    const bar = screen.getByTestId('analytics-period-bar')
+    expect(bar.innerHTML).not.toContain('overflow-x-auto')
+    expect(bar.querySelectorAll('[class*="overflow-x"]')).toHaveLength(0)
+  })
+
+  it('the group wrapper can shrink', () => {
+    renderBar(DEC)
+
+    const wrapper = screen.getByTestId('analytics-preset-group').parentElement
+    if (!wrapper) throw new Error('no wrapper')
+    expect(tokens(wrapper)).toContain('min-w-0')
+    expect(tokens(wrapper)).not.toContain('overflow-x-auto')
+    expect(tokens(wrapper)).not.toContain('-mx-1')
+  })
+})
+
 describe('PeriodBar Custom range', () => {
   it('has no inputs until Custom is clicked', () => {
     renderBar(DEC)
@@ -221,6 +269,18 @@ describe('PeriodBar Custom range', () => {
     expect(to.value).toBe('2026-11-30')
     expect(pressed('custom')).toBe('true')
     expect(pressed('last-month')).toBe('false')
+  })
+
+  it('the date inputs are 16 px below sm and 14 px from sm up', () => {
+    renderBar(DEC)
+    fireEvent.click(chip('custom'))
+
+    for (const id of ['analytics-custom-from', 'analytics-custom-to']) {
+      const classes = (screen.getByTestId(id).getAttribute('class') ?? '').split(/\s+/)
+      expect(classes, id).toContain('text-base')
+      expect(classes, id).toContain('sm:text-sm')
+      expect(classes, id).not.toContain('text-sm')
+    }
   })
 
   it('a valid range is reported with literal dates', () => {

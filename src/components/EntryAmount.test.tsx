@@ -3,6 +3,8 @@
 // texts are built with the @/i18n/format helpers and an explicit language; the
 // UI language is pinned in beforeEach. The "rate pending" wording of the
 // Ukrainian UI is the Coder's, so those cases assert "Ukrainian, not English".
+// Mobile-layout run: the last describe block covers the opt-in wrapConverted
+// prop; every earlier case is the default output and must stay unchanged.
 
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -329,5 +331,113 @@ describe('in Ukrainian', () => {
     expect(amountEl().textContent).toContain('20,00 USD')
     expect(amountEl().textContent).toMatch(/[Ѐ-ӿ]/)
     expect(amountEl().textContent).not.toContain('rate pending')
+  })
+})
+
+describe('wrapConverted', () => {
+  const tokens = (el: Element) =>
+    (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
+
+  const converted = { amount: 20, currency: 'USD', conversion: conv() } as const
+
+  it('is off by default: no inner spans, the markup is a single text run', () => {
+    render(<EntryAmount entry={converted} mainCurrency="UAH" sign="-" />)
+
+    expect(screen.queryByTestId('entry-amount-typed')).toBeNull()
+    expect(screen.queryByTestId('entry-amount-converted')).toBeNull()
+    expect(amountEl().children).toHaveLength(0)
+    expect(amountEl().textContent).toBe(`-${fmt2(20)} USD ≈ ${fmt2(830.4)} UAH`)
+  })
+
+  it('false behaves like the default', () => {
+    render(<EntryAmount entry={converted} mainCurrency="UAH" wrapConverted={false} />)
+
+    expect(screen.queryByTestId('entry-amount-typed')).toBeNull()
+    expect(amountEl().children).toHaveLength(0)
+  })
+
+  it('splits a converted amount into an unbreakable typed part and an unbreakable ≈ part', () => {
+    render(<EntryAmount entry={converted} mainCurrency="UAH" sign="-" wrapConverted />)
+
+    const typed = screen.getByTestId('entry-amount-typed')
+    const main = screen.getByTestId('entry-amount-converted')
+    expect(typed.textContent).toBe(`-${fmt2(20)} USD`)
+    expect(main.textContent).toBe(`≈ ${fmt2(830.4)} UAH`)
+    expect(tokens(typed)).toContain('whitespace-nowrap')
+    expect(tokens(main)).toContain('whitespace-nowrap')
+    expect(amountEl().contains(typed)).toBe(true)
+    expect(amountEl().contains(main)).toBe(true)
+    expect(amountEl().getAttribute('data-state')).toBe('converted')
+  })
+
+  it('keeps a normal breakable space between the two parts, and the same text', () => {
+    render(<EntryAmount entry={converted} mainCurrency="UAH" sign="-" wrapConverted />)
+
+    expect(amountEl().textContent).toBe(`-${fmt2(20)} USD ≈ ${fmt2(830.4)} UAH`)
+    expect(amountEl().textContent).not.toContain('\u00a0')
+    expect(amountEl().textContent).not.toContain('\u202f')
+  })
+
+  it('follows the data: a bigger amount changes both parts', () => {
+    render(
+      <EntryAmount
+        entry={{
+          amount: 99999.99,
+          currency: 'EUR',
+          conversion: conv({ mainAmount: 4509999.55, rate: 45.1 }),
+        }}
+        mainCurrency="UAH"
+        sign="-"
+        wrapConverted
+      />,
+    )
+
+    expect(screen.getByTestId('entry-amount-typed').textContent).toBe(`-${fmt2(99999.99)} EUR`)
+    expect(screen.getByTestId('entry-amount-converted').textContent).toBe(`≈ ${fmt2(4509999.55)} UAH`)
+  })
+
+  it('the main state has the typed part and no ≈ part', () => {
+    render(
+      <EntryAmount entry={{ amount: 100, currency: 'UAH' }} mainCurrency="UAH" sign="+" wrapConverted />,
+    )
+
+    expect(amountEl().getAttribute('data-state')).toBe('main')
+    expect(screen.getByTestId('entry-amount-typed').textContent).toBe(`+${fmt2(100)} UAH`)
+    expect(screen.queryByTestId('entry-amount-converted')).toBeNull()
+    expect(amountEl().textContent).toBe(`+${fmt2(100)} UAH`)
+  })
+
+  it('the pending state renders as without the prop', () => {
+    render(
+      <EntryAmount entry={{ amount: 20, currency: 'USD' }} mainCurrency="UAH" sign="-" wrapConverted />,
+    )
+
+    expect(amountEl().getAttribute('data-state')).toBe('pending')
+    expect(screen.queryByTestId('entry-amount-typed')).toBeNull()
+    expect(screen.queryByTestId('entry-amount-converted')).toBeNull()
+    expect(amountEl().textContent).toBe(`-${fmt2(20)} USD · rate pending`)
+  })
+
+  it('keeps the title, the className and the tabular-nums class', () => {
+    render(
+      <EntryAmount entry={converted} mainCurrency="UAH" className="my-extra-class" wrapConverted />,
+    )
+
+    expect(amountEl().getAttribute('title')).toBe(
+      `1 USD = ${fmtRate(41.52)} UAH · NBU · ${formatDay('2026-10-14', 'en')}`,
+    )
+    expect(tokens(amountEl())).toContain('my-extra-class')
+    expect(tokens(amountEl())).toContain('tabular-nums')
+  })
+
+  it('works in Ukrainian too', () => {
+    render(
+      <I18nProvider initialLang="uk">
+        <EntryAmount entry={converted} mainCurrency="UAH" wrapConverted />
+      </I18nProvider>,
+    )
+
+    expect(screen.getByTestId('entry-amount-typed').textContent).toBe('20,00 USD')
+    expect(screen.getByTestId('entry-amount-converted').textContent).toBe('≈ 830,40 грн')
   })
 })

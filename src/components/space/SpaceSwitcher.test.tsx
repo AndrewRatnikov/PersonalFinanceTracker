@@ -1,9 +1,10 @@
 // CONTRACT_GAP: the aria-label wording of the buttons is not fixed; they are
 //   asserted to be non-empty and, for Personal, to contain the catalog text of
 //   space.personal.
-// CONTRACT_GAP: the 44 px touch target is asserted through the min-h-11 class
-//   named in the plan for the chip, and by the absence of the class for no one
-//   else (not asserted).
+// Mobile-layout run: the 44 px touch target is now asserted through the class
+//   tokens the plan names for the chip (h-9 pill with an after:-inset-y-[5px]
+//   hit area), replacing the old min-h-11 assertion. The chip label has no
+//   testid, so it is found as the span inside the chip.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -32,6 +33,9 @@ vi.mock('@/lib/localWipe', () => ({ reloadToHome: vi.fn() }))
 
 const FAMILY = { id: 'fam-1', name: 'Our home', role: 'owner' as const, readOnly: false }
 const switchTo = vi.fn()
+
+const tokens = (el: Element) =>
+  (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
 
 function renderWith(value: Partial<ActiveSpaceState>, ui: ReactElement) {
   return render(<SpaceSwitchProvider value={{ switchTo, ...value }}>{ui}</SpaceSwitchProvider>)
@@ -145,6 +149,24 @@ describe('sync state icon', () => {
 
     expect(screen.getByTestId('space-sync-state').getAttribute('aria-label')).not.toBe(paused)
   })
+
+  it.each(['synced', 'syncing', 'paused', 'rotation-pending', 'offline'] as const)(
+    'never shrinks with the Family status %s',
+    (status) => {
+      renderWith({ spaceId: 'fam-1', family: FAMILY, familyStatus: status }, <SpaceSwitcher variant="header" />)
+
+      expect(tokens(screen.getByTestId('space-sync-state'))).toContain('shrink-0')
+    },
+  )
+
+  it('never shrinks while the account is signed out either', () => {
+    renderWith(
+      { spaceId: 'fam-1', family: FAMILY, familyStatus: 'synced', signedOut: true },
+      <SpaceSwitcher variant="header" />,
+    )
+
+    expect(tokens(screen.getByTestId('space-sync-state'))).toContain('shrink-0')
+  })
 })
 
 describe('nav variant', () => {
@@ -236,6 +258,14 @@ describe('Header wiring', () => {
 
     expect(switchTo).toHaveBeenCalledWith('personal')
   })
+
+  it('the chip sits in the actions group next to Lock', () => {
+    renderHeader({ spaceId: 'fam-1', family: FAMILY, familyStatus: 'synced' })
+
+    const group = screen.getByTestId('header-actions')
+    expect(group.contains(screen.getByTestId('space-chip'))).toBe(true)
+    expect(group.contains(screen.getByTestId('header-lock-btn'))).toBe(true)
+  })
 })
 
 describe('SpaceChip', () => {
@@ -253,14 +283,58 @@ describe('SpaceChip', () => {
     expect(switchTo).toHaveBeenLastCalledWith('personal')
   })
 
-  it('is mobile only, a native button with a 44 px target and an accessible label', () => {
+  it('is mobile only, a native button with an accessible label', () => {
     renderWith({ spaceId: 'fam-1', family: FAMILY }, <SpaceChip />)
 
     const chip = screen.getByTestId('space-chip')
     expect(chip.tagName).toBe('BUTTON')
     expect(chip.className).toContain('md:hidden')
-    expect(chip.className).toContain('min-h-11')
     expect(chip.getAttribute('aria-label')).toContain('Our home')
+  })
+
+  it('is a 36 px pill with a 44 px hit area, no longer min-h-11', () => {
+    renderWith({ spaceId: 'fam-1', family: FAMILY }, <SpaceChip />)
+
+    const classes = tokens(screen.getByTestId('space-chip'))
+    expect(classes).toContain('h-9')
+    expect(classes).toContain('after:absolute')
+    expect(classes).toContain('after:-inset-y-[5px]')
+    expect(classes).toContain('after:inset-x-0')
+    expect(classes).toContain('relative')
+    expect(classes).not.toContain('min-h-11')
+  })
+
+  it('keeps today\'s size from the sm breakpoint', () => {
+    renderWith({ spaceId: 'fam-1', family: FAMILY }, <SpaceChip />)
+
+    const classes = tokens(screen.getByTestId('space-chip'))
+    for (const token of ['sm:h-11', 'sm:max-w-[9rem]', 'sm:px-3', 'sm:after:hidden']) {
+      expect(classes, token).toContain(token)
+    }
+  })
+
+  it('can shrink and is capped at 7rem on phones, so Lock keeps its room', () => {
+    renderWith({ spaceId: 'fam-1', family: FAMILY }, <SpaceChip />)
+
+    const classes = tokens(screen.getByTestId('space-chip'))
+    for (const token of ['min-w-0', 'shrink', 'max-w-[7rem]', 'px-2']) {
+      expect(classes, token).toContain(token)
+    }
+    expect(classes).not.toContain('shrink-0')
+  })
+
+  it('truncates a long label and keeps the full name in the accessible name', () => {
+    const long = { ...FAMILY, name: 'Ratnikov family with a very long name' }
+    renderWith({ spaceId: 'fam-1', family: long }, <SpaceChip />)
+
+    const chip = screen.getByTestId('space-chip')
+    const label = Array.from(chip.querySelectorAll('span')).find(
+      (span) => span.textContent === long.name,
+    )
+    if (!label) throw new Error('no label span with the family name')
+    expect(tokens(label)).toContain('min-w-0')
+    expect(tokens(label)).toContain('truncate')
+    expect(chip.getAttribute('aria-label')).toContain(long.name)
   })
 })
 
