@@ -130,6 +130,61 @@ describe.each(LANGS)('landing with sync on and accounts visible (%s)', (lang) =>
   })
 })
 
+describe.each(LANGS)('landing pricing and privacy intro (%s)', (lang) => {
+  beforeEach(() => {
+    setLang(lang, { persist: false })
+  })
+
+  it('sync not available: new pricing copy, no note, original intro', () => {
+    flags.sync = false
+    render(<LandingPage />)
+
+    expect(screen.getByText(translate(lang, 'landing.pricing.title'))).toBeTruthy()
+    expect(screen.getByText(translate(lang, 'landing.pricing.body'))).toBeTruthy()
+    expect(document.body.textContent).toContain(translate(lang, 'landing.pricing.forever'))
+    expect(screen.queryByTestId('landing-pricing-sync-note')).toBeNull()
+    expect(screen.getByText(translate(lang, 'landing.privacy.body'))).toBeTruthy()
+    expect(screen.queryByText(translate(lang, 'landing.privacy.bodySync'))).toBeNull()
+  })
+
+  it('sync available: note follows the pricing body with the same classes', () => {
+    render(<LandingPage />)
+
+    const note = screen.getByTestId('landing-pricing-sync-note')
+    expect(note.textContent.trim()).toBe(translate(lang, 'landing.pricing.syncNote'))
+    const body = screen.getByText(translate(lang, 'landing.pricing.body'))
+    expect(note.previousElementSibling).toBe(body)
+    expect(note.className).toBe(body.className)
+  })
+
+  it('sync available: intro shows bodySync instead of body', () => {
+    render(<LandingPage />)
+
+    expect(screen.getByText(translate(lang, 'landing.privacy.bodySync'))).toBeTruthy()
+    expect(screen.queryByText(translate(lang, 'landing.privacy.body'))).toBeNull()
+  })
+
+  it('flag on but accounts hidden: no note, original intro', () => {
+    vi.mocked(useAccountsVisible).mockReturnValue(false)
+    render(<LandingPage />)
+
+    expect(screen.queryByTestId('landing-pricing-sync-note')).toBeNull()
+    expect(screen.getByText(translate(lang, 'landing.privacy.body'))).toBeTruthy()
+    expect(screen.queryByText(translate(lang, 'landing.privacy.bodySync'))).toBeNull()
+  })
+
+  it('offline card has the same text with sync on and off', () => {
+    const offline = translate(lang, 'landing.features.offline.body')
+    render(<LandingPage />)
+    expect(screen.getByText(offline)).toBeTruthy()
+    cleanup()
+
+    flags.sync = false
+    render(<LandingPage />)
+    expect(screen.getByText(offline)).toBeTruthy()
+  })
+})
+
 describe('the two languages', () => {
   it('have different sync copy', () => {
     expect(translate('en', 'landing.privacy.bullet2Sync')).not.toBe(
