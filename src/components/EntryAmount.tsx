@@ -10,6 +10,8 @@ export interface EntryAmountProps {
   mainCurrency: Currency
   sign?: '+' | '-'
   className?: string
+  /** In a narrow place, break only before "≈ …", never inside an amount. */
+  wrapConverted?: boolean
 }
 
 const SOURCE_KEYS: Record<string, MessageKey> = {
@@ -31,13 +33,20 @@ export function rateSourceLabel(
 
 // The typed amount of an entry, plus its main-currency amount when converted
 // ("20.00 USD ≈ 830.40 UAH", rate details in the title) or "rate pending".
-function EntryAmount({ entry, mainCurrency, sign, className }: EntryAmountProps) {
+function EntryAmount({
+  entry,
+  mainCurrency,
+  sign,
+  className,
+  wrapConverted = false,
+}: EntryAmountProps) {
   const { t } = useT()
   const typed = formatMoney(Number(entry.amount), entry.currency)
   const prefix = sign ?? ''
 
   let state: 'main' | 'converted' | 'pending'
   let text: string
+  let converted: string | undefined
   let title: string | undefined
   const conversion = entry.conversion
   if (entry.currency === mainCurrency) {
@@ -45,7 +54,8 @@ function EntryAmount({ entry, mainCurrency, sign, className }: EntryAmountProps)
     text = typed
   } else if (conversion && isConverted(entry, mainCurrency)) {
     state = 'converted'
-    text = `${typed} ≈ ${formatMoney(conversion.mainAmount, mainCurrency)}`
+    converted = `≈ ${formatMoney(conversion.mainAmount, mainCurrency)}`
+    text = `${typed} ${converted}`
     title = t('common.rateTitle', {
       from: currencyLabel(entry.currency),
       rate: formatRate(conversion.rate),
@@ -69,8 +79,27 @@ function EntryAmount({ entry, mainCurrency, sign, className }: EntryAmountProps)
         className,
       )}
     >
-      {prefix}
-      {text}
+      {wrapConverted && state !== 'pending' ? (
+        <>
+          <span data-testid="entry-amount-typed" className="whitespace-nowrap">
+            {prefix}
+            {typed}
+          </span>
+          {converted !== undefined && (
+            <>
+              {' '}
+              <span data-testid="entry-amount-converted" className="whitespace-nowrap">
+                {converted}
+              </span>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {prefix}
+          {text}
+        </>
+      )}
     </span>
   )
 }

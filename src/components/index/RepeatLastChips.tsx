@@ -11,6 +11,7 @@ import { useSpaceAccess } from '@/lib/spaces/switcher'
 import {
   repeatLastCandidates,
   repeatLastLabel,
+  repeatLastLabelParts,
   repeatLastText,
 } from '@/lib/repeatLast'
 
@@ -39,6 +40,27 @@ function initialFor(c: RepeatCandidate): ExpenseDrawerInitial {
   }
   if (c.description) initial.description = c.description
   return initial
+}
+
+// One line: a long name is cut with "…", the amount always stays visible.
+function ChipLabel({
+  candidate,
+  category,
+}: {
+  candidate: RepeatCandidate
+  category?: Category
+}) {
+  const { name, amount } = repeatLastLabelParts(candidate, category)
+  return (
+    <>
+      <span data-testid="repeat-last-name" className="min-w-0 truncate">
+        {name}
+      </span>
+      <span data-testid="repeat-last-amount" className="shrink-0 whitespace-pre">
+        {amount}
+      </span>
+    </>
+  )
 }
 
 // Up to 3 one-tap chips for the most recent distinct expenses (Home, at the
@@ -144,7 +166,8 @@ export function RepeatLastChips({
       {items.map(({ candidate, category }) => (
         <div
           key={candidate.key}
-          className="inline-flex items-stretch overflow-hidden rounded-full border border-border bg-background text-foreground"
+          data-testid="repeat-last-item"
+          className="inline-flex min-w-0 max-w-full items-stretch overflow-hidden rounded-full border border-border bg-background text-foreground"
         >
           <button
             type="button"
@@ -165,9 +188,10 @@ export function RepeatLastChips({
             onPointerLeave={clearPress}
             onPointerCancel={clearPress}
             onContextMenu={(e) => e.preventDefault()}
-            className="min-h-11 px-3 text-sm font-medium select-none hover:bg-muted disabled:opacity-50 sm:min-h-9"
+            title={repeatLastLabel(candidate, category)}
+            className="flex min-h-11 min-w-0 flex-1 items-center whitespace-nowrap px-3 text-sm font-medium select-none hover:bg-muted disabled:opacity-50 sm:min-h-9"
           >
-            {repeatLastLabel(candidate, category)}
+            <ChipLabel candidate={candidate} category={category} />
           </button>
           <button
             type="button"
@@ -177,7 +201,7 @@ export function RepeatLastChips({
             })}
             disabled={readOnly}
             onClick={() => onCustomize(initialFor(candidate), 'more')}
-            className="min-h-11 min-w-11 border-l border-border px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50 sm:min-h-9 sm:min-w-9"
+            className="min-h-11 min-w-11 shrink-0 border-l border-border px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50 sm:min-h-9 sm:min-w-9"
           >
             …
           </button>

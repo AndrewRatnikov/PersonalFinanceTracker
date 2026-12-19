@@ -7,6 +7,8 @@
 // HomeFeed renders a TanStack Link, so Link is a plain anchor (as in
 // index.test.tsx). The time and day texts are built with the format helpers,
 // and "now" is passed in explicitly.
+// Mobile-layout run: the last describe block asserts the row layout through
+// class tokens and the converted-amount split (jsdom has no layout).
 
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +18,7 @@ import type { RecentItem } from '@/lib/dashboardSummary'
 import type { Category, Expense, IncomeEntry } from '@/lib/domain'
 import { setLang, translate } from '@/i18n/core'
 import {
+  formatAmount,
   formatDay,
   formatDayWithWeekday,
   formatMoney,
@@ -331,5 +334,113 @@ describe.each(['grouped', 'list'] as const)('HomeFeed %s with no entries', (vari
     renderFeed([exp({ id: 'a' })], variant)
 
     expect(screen.queryByTestId('home-feed-empty')).toBeNull()
+  })
+})
+
+describe('HomeFeed row layout on phones', () => {
+  const tokens = (el: Element) =>
+    (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
+
+  const BIG = exp({
+    id: 'big',
+    amount: 99999.99,
+    currency: 'EUR',
+    createdAt: at(11, 4, 14),
+    conversion: {
+      mainCurrency: 'UAH',
+      rate: 45.1,
+      mainAmount: 4509999.55,
+      rateDate: '2026-12-04',
+      source: 'nbu',
+    },
+  })
+
+  it('the icon and name side keeps room for the name and shrinks only after the amount', () => {
+    renderFeed([exp({ id: 'a' })])
+
+    const main = screen.getByTestId('home-feed-row-main')
+    for (const token of ['flex', 'min-w-[8rem]', 'shrink', 'items-center', 'gap-3']) {
+      expect(tokens(main), token).toContain(token)
+    }
+    expect(main.textContent).toContain('Food')
+    expect(main.textContent).toContain('🍔')
+    expect(within(main).queryByTestId('home-feed-row-amount')).toBeNull()
+  })
+
+  it('the amount side gives way first', () => {
+    renderFeed([exp({ id: 'a' })])
+
+    const amount = screen.getByTestId('home-feed-row-amount')
+    expect(tokens(amount)).toContain('shrink-[9999]')
+    expect(tokens(amount)).not.toContain('shrink')
+  })
+
+  it('the name side comes before the amount side in the row', () => {
+    renderFeed([exp({ id: 'a' })])
+
+    expect(
+      screen
+        .getByTestId('home-feed-row-main')
+        .compareDocumentPosition(screen.getByTestId('home-feed-row-amount')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('a converted row splits the typed part from the "≈ …" part', () => {
+    renderFeed([BIG])
+
+    const amount = screen.getByTestId('home-feed-row-amount')
+    expect(within(amount).getByTestId('entry-amount').getAttribute('data-state')).toBe('converted')
+    expect(within(amount).getByTestId('entry-amount-typed').textContent).toBe(
+      `-${formatAmount(99999.99, 'en')} EUR`,
+    )
+    expect(within(amount).getByTestId('entry-amount-converted').textContent).toBe(
+      `≈ ${formatAmount(4509999.55, 'en')} UAH`,
+    )
+    expect(amount.textContent).toBe(
+      `-${formatAmount(99999.99, 'en')} EUR ≈ ${formatAmount(4509999.55, 'en')} UAH`,
+    )
+  })
+
+  it('an income row splits the same way and keeps its plus sign', () => {
+    renderFeed([
+      inc({
+        id: 'i',
+        amount: 100,
+        currency: 'USD',
+        createdAt: at(11, 4, 15),
+        conversion: {
+          mainCurrency: 'UAH',
+          rate: 41.5,
+          mainAmount: 4150,
+          rateDate: '2026-12-04',
+          source: 'nbu',
+        },
+      }),
+    ])
+
+    const amount = screen.getByTestId('home-feed-row-amount')
+    expect(within(amount).getByTestId('entry-amount-typed').textContent).toBe(
+      `+${formatAmount(100, 'en')} USD`,
+    )
+    expect(within(amount).getByTestId('entry-amount-converted').textContent).toBe(
+      `≈ ${formatAmount(4150, 'en')} UAH`,
+    )
+  })
+
+  it('a row in the main currency has no "≈ …" part', () => {
+    renderFeed([exp({ id: 'a', amount: 30 })])
+
+    const amount = screen.getByTestId('home-feed-row-amount')
+    expect(within(amount).queryByTestId('entry-amount-converted')).toBeNull()
+    expect(amount.textContent).toContain(money(30))
+  })
+
+  it('the list variant uses the same row layout', () => {
+    renderFeed([BIG], 'list')
+
+    expect(tokens(screen.getByTestId('home-feed-row-main'))).toContain('min-w-[8rem]')
+    expect(tokens(screen.getByTestId('home-feed-row-amount'))).toContain('shrink-[9999]')
+    expect(screen.getByTestId('entry-amount-converted').textContent).toContain('≈')
   })
 })

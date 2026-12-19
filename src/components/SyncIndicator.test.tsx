@@ -2,6 +2,9 @@
 // specified in plan section 10 and the Interface Contract (component:
 // SyncIndicator). Sync state and availability are fakes; the feature flag is a
 // mutable getter.
+// Mobile-layout run: on phones (matchMedia '(min-width: 640px)' not matching) a
+// displayed `synced` renders nothing. jsdom has no matchMedia, so the existing
+// cases keep today's behaviour; the phone cases install a fake.
 
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +15,7 @@ import type { SyncState, SyncStatusCode } from '@/lib/sync/types'
 import { setLang, translate } from '@/i18n/core'
 import { useAccountSignedOut } from '@/lib/accountSession'
 import { useSyncAvailable, useSyncState } from '@/lib/sync/react'
+import { SM_QUERY } from '@/lib/useIsPhone'
 import { SyncIndicator } from '@/components/SyncIndicator'
 
 const flags = vi.hoisted(() => ({ sync: true }))
@@ -69,6 +73,26 @@ function show(status: SyncStatusCode, available = true, signedOut = false) {
   return render(<SyncIndicator />)
 }
 
+// A phone is a screen where the sm query does not match; a wider screen matches.
+function installMatchMedia(phone: boolean) {
+  const matchMedia = vi.fn((query: string) => ({
+    matches: query === SM_QUERY ? !phone : false,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }))
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: matchMedia,
+  })
+  return matchMedia
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
   flags.sync = true
@@ -77,6 +101,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  Reflect.deleteProperty(window, 'matchMedia')
   setLang('en', { persist: false })
 })
 
@@ -152,6 +177,12 @@ describe('when it is shown', () => {
     view.rerender(<SyncIndicator />)
     expect(screen.getByTestId('header-sync-indicator').getAttribute('data-sync-indicator')).toBe('offline')
   })
+
+  it('never shrinks', () => {
+    show('syncing')
+    const classes = (screen.getByTestId('header-sync-indicator').getAttribute('class') ?? '').split(/\s+/)
+    expect(classes).toContain('shrink-0')
+  })
 })
 
 describe('while the account is signed out', () => {
@@ -178,5 +209,70 @@ describe('while the account is signed out', () => {
   it('signed in: no signed-out marker', () => {
     show('synced')
     expect(screen.getByTestId('header-sync-indicator').getAttribute('data-signed-out')).toBeNull()
+  })
+})
+
+describe('on a phone (below the sm breakpoint)', () => {
+  it('asks matchMedia for the sm query', () => {
+    const matchMedia = installMatchMedia(true)
+    show('synced')
+    expect(matchMedia).toHaveBeenCalledWith(SM_QUERY)
+  })
+
+  it('renders nothing while the status is synced', () => {
+    installMatchMedia(true)
+    const { container } = show('synced')
+
+    expect(screen.queryByTestId('header-sync-indicator')).toBeNull()
+    expect(container.innerHTML).toBe('')
+  })
+
+  it.each([
+    ['syncing', 'syncing'],
+    ['offline', 'offline'],
+    ['error', 'problem'],
+    ['paused', 'problem'],
+    ['device-removed', 'problem'],
+  ] as Array<[SyncStatusCode, string]>)('still renders %s as %s', (status, value) => {
+    installMatchMedia(true)
+    show(status)
+
+    expect(screen.getByTestId('header-sync-indicator').getAttribute('data-sync-indicator')).toBe(value)
+  })
+
+  it('a signed-out account shows a problem even if the stored status is synced', () => {
+    installMatchMedia(true)
+    show('synced', true, true)
+
+    const link = screen.getByTestId('header-sync-indicator')
+    expect(link.getAttribute('data-sync-indicator')).toBe('problem')
+    expect(link.getAttribute('data-signed-out')).toBe('true')
+  })
+
+  it('appears when the status changes from synced to offline', () => {
+    installMatchMedia(true)
+    const view = show('synced')
+    expect(screen.queryByTestId('header-sync-indicator')).toBeNull()
+
+    vi.mocked(useSyncState).mockReturnValue(state('offline'))
+    view.rerender(<SyncIndicator />)
+
+    expect(screen.getByTestId('header-sync-indicator').getAttribute('data-sync-indicator')).toBe('offline')
+  })
+})
+
+describe('from the sm breakpoint up', () => {
+  it('shows synced', () => {
+    installMatchMedia(false)
+    show('synced')
+
+    expect(screen.getByTestId('header-sync-indicator').getAttribute('data-sync-indicator')).toBe('synced')
+  })
+
+  it('still renders nothing while sync is off', () => {
+    installMatchMedia(false)
+    show('off')
+
+    expect(screen.queryByTestId('header-sync-indicator')).toBeNull()
   })
 })

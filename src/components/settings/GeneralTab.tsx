@@ -202,7 +202,7 @@ export function GeneralTab() {
             onChange={(e) => {
               if (isLang(e.target.value)) setLang(e.target.value)
             }}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 rounded-md border border-input bg-background px-3 text-base sm:text-sm"
           >
             {LANGS.map((option) => (
               <option key={option} value={option}>
@@ -230,7 +230,7 @@ export function GeneralTab() {
               value={openInQuery.data ?? 'last'}
               disabled={savingOpenIn}
               onChange={(e) => void changeOpenAppIn(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-9 rounded-md border border-input bg-background px-3 text-base sm:text-sm"
             >
               {OPEN_APP_IN_OPTIONS.map((option) => (
                 <option key={option} value={option}>
@@ -265,7 +265,7 @@ export function GeneralTab() {
               value={mainCurrency}
               disabled={settingsQuery.isLoading || running || readOnly}
               onChange={(e) => openDialog(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-9 rounded-md border border-input bg-background px-3 text-base sm:text-sm"
             >
               {CURRENCIES.map((c) => (
                 <option key={c} value={c}>

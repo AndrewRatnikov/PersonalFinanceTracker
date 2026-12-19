@@ -6,6 +6,7 @@ import { useT } from '@/i18n'
 import { useAccountSignedOut } from '@/lib/accountSession'
 import { ENABLE_SYNC } from '@/lib/featureFlags'
 import { useSyncAvailable, useSyncState } from '@/lib/sync/react'
+import { useIsPhone } from '@/lib/useIsPhone'
 
 export type SyncIndicatorValue = 'synced' | 'syncing' | 'offline' | 'problem'
 
@@ -35,9 +36,12 @@ function SyncIndicatorInner() {
 function ShownIndicator({ status }: { status: SyncStatusCode }) {
   const signedOut = useAccountSignedOut()
   const { t } = useT()
+  const isPhone = useIsPhone()
 
   // Signed out: no cycle runs, so the stored status (often "synced") is stale.
   const value = signedOut ? 'problem' : syncIndicatorValue(status)
+  // The phone header has no room for an icon that says all is well.
+  if (isPhone && value === 'synced') return null
   const label = signedOut ? t('sync.indicator.signedOut') : t(`sync.indicator.${value}`)
   const Icon = ICONS[value]
   return (
@@ -49,7 +53,7 @@ function ShownIndicator({ status }: { status: SyncStatusCode }) {
       data-signed-out={signedOut ? 'true' : undefined}
       aria-label={label}
       title={label}
-      className={`inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-accent ${
+      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md hover:bg-accent ${
         value === 'problem' ? 'text-destructive' : 'text-muted-foreground'
       }`}
     >
@@ -60,7 +64,7 @@ function ShownIndicator({ status }: { status: SyncStatusCode }) {
 
 // The header cloud icon: synced / syncing / offline / problem (also while the
 // account is signed out), linking to Settings → Sync. Only while sync is on
-// for this device.
+// for this device. Phones show it only when it isn't "synced".
 export function SyncIndicator() {
   return ENABLE_SYNC ? <SyncIndicatorInner /> : null
 }

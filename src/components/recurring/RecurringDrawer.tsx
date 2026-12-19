@@ -165,7 +165,7 @@ const LABEL_CLASS =
 // Native selects (not Radix): they can be driven in jsdom and work well on
 // mobile. 44 px on phones.
 const SELECT_CLASS =
-  'h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-10'
+  'h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-10'
 
 const INPUT_CLASS = 'h-11 sm:h-10'
 

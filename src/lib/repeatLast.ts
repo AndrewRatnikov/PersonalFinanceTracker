@@ -70,11 +70,24 @@ export function repeatLastText(
   return name ? `${name} · ${money}` : money
 }
 
+// The label in two parts, so a chip can truncate the name and keep the amount:
+// { name: "☕ Coffee", amount: " · 65 UAH" }. Joined, they are the whole label.
+export function repeatLastLabelParts(
+  candidate: RepeatCandidate,
+  category?: Category,
+): { name: string; amount: string } {
+  const icon = category?.icon ?? ''
+  const text = candidate.description || category?.name || ''
+  const money = formatShortMoney(candidate.amount, candidate.currency)
+  if (text) return { name: icon ? `${icon} ${text}` : text, amount: ` · ${money}` }
+  return { name: icon, amount: icon ? ` ${money}` : money }
+}
+
 // "☕ Coffee · 65 UAH"
 export function repeatLastLabel(
   candidate: RepeatCandidate,
   category?: Category,
 ): string {
-  const text = repeatLastText(candidate, category)
-  return category?.icon ? `${category.icon} ${text}` : text
+  const { name, amount } = repeatLastLabelParts(candidate, category)
+  return name + amount
 }

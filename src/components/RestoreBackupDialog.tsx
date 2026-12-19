@@ -155,7 +155,7 @@ export function RestoreBackupDialog({
               <select
                 id="restore-backup-mode"
                 data-testid="restore-backup-mode-select"
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm"
                 value={mode}
                 onChange={(e) =>
                   setMode(e.target.value === 'replace' ? 'replace' : 'merge')

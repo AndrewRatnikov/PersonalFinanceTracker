@@ -51,7 +51,12 @@ function FeedRow({
       data-kind={item.kind}
       className="flex items-center justify-between gap-3 py-2.5"
     >
-      <div className="flex min-w-0 items-center gap-3">
+      {/* 8rem = icon (36 px) + gap (12 px) + a 5rem name. The amount side gives
+          way first (its huge shrink factor), wrapping before "≈ …". */}
+      <div
+        data-testid="home-feed-row-main"
+        className="flex min-w-[8rem] shrink items-center gap-3"
+      >
         <span
           aria-hidden="true"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-base"
@@ -71,7 +76,7 @@ function FeedRow({
       <div
         data-testid="home-feed-row-amount"
         className={cn(
-          'min-w-0 shrink text-right text-sm font-semibold tabular-nums break-words',
+          'shrink-[9999] text-right text-sm font-semibold tabular-nums break-words',
           isIncome && 'text-emerald-600 dark:text-emerald-400',
         )}
       >
@@ -79,6 +84,7 @@ function FeedRow({
           entry={item}
           mainCurrency={mainCurrency}
           sign={isIncome ? '+' : '-'}
+          wrapConverted
         />
       </div>
     </li>

@@ -56,6 +56,8 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-12-14](2026-12-14-income-edits-can-change-the-date.md) | Income edits can change the entry date, and a changed date re-converts a foreign-currency entry | Accepted |
 | [2026-12-14](2026-12-14-income-drawer-rejects-future-dates-in-the-ui-only.md) | The income drawer rejects future dates, except an untouched date in edit mode; the data layer does not | Accepted |
 | [2026-12-17](2026-12-17-income-merged-into-the-transactions-page.md) | Income is merged into the Transactions page, with one URL contract and `/income` as a redirect | Accepted |
+| [2026-12-18](2026-12-18-phone-header-chip-shrinks-before-the-wordmark.md) | On phones the space chip shrinks before the title, and the wordmark is hidden below 400 px | Accepted |
+| [2026-12-18](2026-12-18-text-controls-16px-on-phones-with-guard-test.md) | Every text-like form control is at least 16 px below `sm`, enforced by a compiler-API guard test | Accepted |
 
 ## Where else decisions live
 

@@ -3,9 +3,11 @@
 // Interface Contract (component: RepeatLastChips) and plan section 4. Timers:
 // only setTimeout / clearTimeout are faked, and the fake clock is switched off
 // again before anything awaits (Testing Library's waitFor needs the real timers).
+// Mobile-layout run: the last describe block covers the split label and the
+// class tokens that keep a chip inside its card.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -579,5 +581,104 @@ describe('RepeatLastChips: onLongPressEnd', () => {
 
     expect(() => fireEvent.pointerUp(chips()[0])).not.toThrow()
     expect(onCustomize).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('RepeatLastChips: layout on phones', () => {
+  const tokens = (el: Element) =>
+    (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
+
+  const URL_DESCRIPTION = 'https://example.com/a/very/long/path/with/no/spaces/at/all'
+
+  it('the chip wrapper stays inside its card', () => {
+    renderChips([expense(1)])
+
+    const item = screen.getByTestId('repeat-last-item')
+    expect(tokens(item)).toContain('min-w-0')
+    expect(tokens(item)).toContain('max-w-full')
+    expect(item.contains(chips()[0])).toBe(true)
+    expect(item.contains(mores()[0])).toBe(true)
+  })
+
+  it('renders one wrapper per candidate', () => {
+    renderChips([expense(1), expense(2, { description: 'Lunch', categoryId: 'cat-food', amount: 120 })])
+
+    expect(screen.getAllByTestId('repeat-last-item')).toHaveLength(2)
+  })
+
+  it('the main button takes the room, never wraps and can shrink', () => {
+    renderChips([expense(1)])
+
+    for (const token of ['flex', 'min-h-11', 'min-w-0', 'flex-1', 'items-center', 'whitespace-nowrap', 'px-3']) {
+      expect(tokens(chips()[0]), token).toContain(token)
+    }
+  })
+
+  it('the "…" button cannot be pushed out', () => {
+    renderChips([expense(1)])
+
+    expect(tokens(mores()[0])).toContain('shrink-0')
+  })
+
+  it('splits the label: the name truncates, the amount stays whole', () => {
+    renderChips([expense(1)])
+
+    const chip = chips()[0]
+    const name = within(chip).getByTestId('repeat-last-name')
+    const amount = within(chip).getByTestId('repeat-last-amount')
+    expect(name.textContent).toBe('☕ Coffee')
+    expect(amount.textContent).toBe(' · 65 UAH')
+    expect(tokens(name)).toContain('min-w-0')
+    expect(tokens(name)).toContain('truncate')
+    expect(tokens(amount)).toContain('shrink-0')
+    expect(tokens(amount)).toContain('whitespace-pre')
+  })
+
+  it('another candidate splits differently, and the button text is the same as before', () => {
+    renderChips([
+      expense(1, { description: 'Hosting', categoryId: 'cat-server', amount: 12.5, currency: 'USD' }),
+    ])
+
+    const chip = chips()[0]
+    const icon = CATEGORIES[2].icon
+    expect(within(chip).getByTestId('repeat-last-name').textContent).toBe(`${icon} Hosting`)
+    expect(within(chip).getByTestId('repeat-last-amount').textContent).toBe(' · 12.50 USD')
+    expect(chip.textContent).toBe(`${icon} Hosting · 12.50 USD`)
+  })
+
+  it('a long description without spaces stays in the name part and the amount is still shown', () => {
+    renderChips([expense(1, { description: URL_DESCRIPTION, amount: 90 })])
+
+    const chip = chips()[0]
+    expect(within(chip).getByTestId('repeat-last-name').textContent).toBe(`☕ ${URL_DESCRIPTION}`)
+    expect(within(chip).getByTestId('repeat-last-amount').textContent).toBe(' · 90 UAH')
+    expect(chip.textContent).toBe(`☕ ${URL_DESCRIPTION} · 90 UAH`)
+  })
+
+  it('the full text is the chip title so a cut description can be read', () => {
+    renderChips([expense(1, { description: URL_DESCRIPTION, amount: 90 })])
+
+    expect(chips()[0].getAttribute('title')).toBe(`☕ ${URL_DESCRIPTION} · 90 UAH`)
+  })
+
+  it('the title follows the candidate', () => {
+    renderChips([expense(1), expense(2, { description: 'Lunch', categoryId: 'cat-food', amount: 120 })])
+
+    expect(chips().map((c) => c.getAttribute('title'))).toEqual([
+      '☕ Coffee · 65 UAH',
+      '🍔 Lunch · 120 UAH',
+    ])
+  })
+
+  it('the split label still adds the tapped chip', async () => {
+    renderChips([expense(1, { description: URL_DESCRIPTION, amount: 90 })])
+
+    fireEvent.click(within(chips()[0]).getByTestId('repeat-last-name'))
+
+    await waitFor(() => expect(addExpense).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(addExpense).mock.calls[0][0]).toMatchObject({
+      amount: 90,
+      description: URL_DESCRIPTION,
+    })
   })
 })

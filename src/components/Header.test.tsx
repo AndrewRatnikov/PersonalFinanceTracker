@@ -4,6 +4,8 @@
 // Account-review-fixes run: the router mock gains a useRouterState stub that
 // applies `select` to a fixed location (/, no search), because the menu's
 // Settings item reads the location with it. Harness only, no assertion changes.
+// Mobile-layout run: layout is asserted through class tokens (jsdom has no
+// layout); the last describe block is new.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -224,5 +226,84 @@ describe('Header bar shares the page frame', () => {
     expect(classes).toContain('max-w-6xl')
     expect(classes).not.toContain('max-w-2xl')
     expect(classes).not.toContain('max-w-xl')
+  })
+})
+
+describe('Header unlocked layout on phones', () => {
+  const tokens = (el: Element) =>
+    (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
+
+  beforeEach(() => {
+    setVaultPhase('unlocked')
+  })
+
+  it('keeps the wordmark in the DOM but hidden from sight below 400 px', () => {
+    renderHeader()
+
+    const wordmark = screen.getByTestId('header-wordmark')
+    expect(wordmark.textContent).toBe('MinimaSpend')
+    const classes = tokens(wordmark)
+    expect(classes).toContain('sr-only')
+    expect(classes).toContain('min-[400px]:not-sr-only')
+    expect(classes).toContain('min-[400px]:min-w-0')
+  })
+
+  it('the title link still has the accessible name MinimaSpend', () => {
+    renderHeader()
+
+    const link = screen.getByTestId('header-title-link')
+    expect(link.textContent).toContain('MinimaSpend')
+    expect(screen.getByRole('link', { name: /MinimaSpend/ })).toBe(link)
+    expect(screen.getByText('MinimaSpend')).toBeTruthy()
+    for (const el of Array.from(link.querySelectorAll('[aria-hidden="true"]'))) {
+      expect(el.tagName.toLowerCase()).toBe('svg')
+    }
+  })
+
+  it('the wordmark text truncates inside it', () => {
+    renderHeader()
+
+    const inner = screen.getByTestId('header-wordmark').firstElementChild
+    expect(inner?.textContent).toBe('MinimaSpend')
+    expect(tokens(inner as Element)).toContain('truncate')
+  })
+
+  it('the title link and the h1 can shrink', () => {
+    renderHeader()
+
+    const link = screen.getByTestId('header-title-link')
+    for (const token of ['flex', 'min-w-0', 'items-center', 'gap-2']) {
+      expect(tokens(link), token).toContain(token)
+    }
+    const h1 = screen.getByRole('heading', { level: 1 })
+    for (const token of ['min-w-0', 'shrink', 'text-xl', 'font-bold', 'tracking-tight']) {
+      expect(tokens(h1), token).toContain(token)
+    }
+  })
+
+  it('the actions group fills the remaining width on the right and holds Lock', () => {
+    renderHeader()
+
+    const group = screen.getByTestId('header-actions')
+    for (const token of [
+      'ml-auto',
+      'flex',
+      'min-w-0',
+      'flex-1',
+      'items-center',
+      'justify-end',
+      'gap-1',
+      'pl-1',
+    ]) {
+      expect(tokens(group), token).toContain(token)
+    }
+    expect(group.contains(screen.getByTestId('header-lock-btn'))).toBe(true)
+  })
+
+  it('the menu and Lock buttons never shrink', () => {
+    renderHeader()
+
+    expect(tokens(screen.getByTestId('header-menu-btn'))).toContain('shrink-0')
+    expect(tokens(screen.getByTestId('header-lock-btn'))).toContain('shrink-0')
   })
 })

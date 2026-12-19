@@ -64,14 +64,20 @@ function BudgetHistory({ data, today, mainCurrency, className }: BudgetHistoryPr
   const openRow = open === null ? undefined : data.rows.find((r) => r.categoryId === open.categoryId)
   const openCell = openRow?.cells.find((c) => c.month === open?.month)
 
-  const columns = { gridTemplateColumns: `minmax(5.5rem, 1.4fr) repeat(${data.months.length}, minmax(0, 1fr))` }
+  // --budget-name-col is set on the rows' wrapper: narrower on phones.
+  const columns = {
+    gridTemplateColumns: `minmax(var(--budget-name-col), 1.4fr) repeat(${data.months.length}, minmax(0, 1fr))`,
+  }
 
   return (
     <Card data-testid="analytics-budget" className={cn('min-w-0 gap-4 p-4 md:p-6', className)}>
       <h2 className="text-base font-semibold">{t('analytics.budget.title')}</h2>
 
-      <div className="flex flex-col gap-1.5">
-        <div className="grid items-center gap-1.5 text-center text-xs text-muted-foreground" style={columns}>
+      <div className="flex flex-col gap-1.5 [--budget-name-col:5rem] sm:[--budget-name-col:5.5rem]">
+        <div
+          className="grid items-center gap-0.5 text-center text-[10px] tracking-tighter text-muted-foreground sm:gap-1.5 sm:text-xs sm:tracking-normal"
+          style={columns}
+        >
           <span />
           {data.months.map((month) => (
             <span
@@ -88,10 +94,10 @@ function BudgetHistory({ data, today, mainCurrency, className }: BudgetHistoryPr
             key={row.categoryId}
             data-testid="analytics-budget-row"
             data-category-id={row.categoryId}
-            className="grid items-center gap-1.5"
+            className="grid items-center gap-0.5 sm:gap-1.5"
             style={columns}
           >
-            <span className="flex min-w-0 items-center gap-1.5 text-sm">
+            <span className="flex min-w-0 items-center gap-1.5 text-xs sm:text-sm">
               {row.icon !== null && (
                 <span aria-hidden="true" className="shrink-0">
                   {row.icon}
@@ -108,7 +114,7 @@ function BudgetHistory({ data, today, mainCurrency, className }: BudgetHistoryPr
                 data-state={cell.state}
                 aria-expanded={cell.state === 'before' ? undefined : isOpen(row, cell)}
                 className={cn(
-                  'flex h-9 min-w-0 items-center justify-center rounded-md text-xs font-medium tabular-nums',
+                  'flex h-9 min-w-0 items-center justify-center rounded-md text-[10px] font-medium tracking-tighter tabular-nums sm:text-xs sm:tracking-normal',
                   CELL_STATE_CLASS[cell.state],
                 )}
                 onMouseEnter={() => {

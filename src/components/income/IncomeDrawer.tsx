@@ -146,7 +146,7 @@ const LABEL_CLASS =
   'text-xs font-medium text-muted-foreground uppercase tracking-wider'
 
 const SELECT_CLASS =
-  'h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-10'
+  'h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-10'
 
 const REPEAT_OPTIONS: ReadonlyArray<{ value: QuickRepeat; label: MessageKey }> = [
   { value: 'none', label: 'common.repeat.none' },

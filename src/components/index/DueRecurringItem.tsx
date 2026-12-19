@@ -92,7 +92,7 @@ export function DueRecurringItem({
           value={amountText ?? String(item.amount)}
           onChange={(e) => setAmountText(e.target.value)}
           disabled={busy}
-          className="h-9 w-24 rounded-md border border-input bg-background px-2 text-sm"
+          className="h-9 w-24 rounded-md border border-input bg-background px-2 text-base sm:text-sm"
         />
         <span className="text-xs text-muted-foreground">
           {currencyLabel(item.currency)}

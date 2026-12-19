@@ -110,8 +110,12 @@ function PeriodBar({ period, today, onChange }: PeriodBarProps) {
           </Button>
         </div>
 
-        <div className="-mx-1 overflow-x-auto px-1">
-          <div role="group" className="inline-flex gap-1 rounded-lg bg-muted p-1">
+        <div className="min-w-0">
+          <div
+            role="group"
+            data-testid="analytics-preset-group"
+            className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
+          >
             {PRESETS.map((preset) => (
               <button
                 key={preset}
@@ -148,7 +152,7 @@ function PeriodBar({ period, today, onChange }: PeriodBarProps) {
                 value={custom.from}
                 max={today}
                 onChange={(e) => changeCustom({ from: e.target.value, to: custom.to })}
-                className="h-9 rounded-md border bg-background px-2 text-sm"
+                className="h-9 rounded-md border bg-background px-2 text-base sm:text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
@@ -159,7 +163,7 @@ function PeriodBar({ period, today, onChange }: PeriodBarProps) {
                 value={custom.to}
                 max={today}
                 onChange={(e) => changeCustom({ from: custom.from, to: e.target.value })}
-                className="h-9 rounded-md border bg-background px-2 text-sm"
+                className="h-9 rounded-md border bg-background px-2 text-base sm:text-sm"
               />
             </label>
           </div>

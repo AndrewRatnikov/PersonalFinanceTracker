@@ -250,7 +250,7 @@ export function DataToolsTab() {
             <select
               id="backup-reminder-select"
               data-testid="backup-reminder-select"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:max-w-xs"
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-base sm:max-w-xs sm:text-sm"
               value={String(reminderDays)}
               onChange={(e) => void handleReminderChange(e.target.value)}
             >
