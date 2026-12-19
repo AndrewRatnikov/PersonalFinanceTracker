@@ -489,7 +489,7 @@ export default function LandingPage() {
               <span className="h-1.5 w-1.5 rounded-full bg-[#6366f1]" />
               {'expenses_export.csv'}
             </div>
-            <div className="px-6 flex flex-col gap-1 overflow-x-auto">
+            <div className="px-6 flex flex-col gap-1 wrap-anywhere">
               <p className="text-muted-foreground">{CSV_HEADER}</p>
               {CSV_PREVIEW_ROWS.map((row) => (
                 <p key={row}>{t(row)}</p>
