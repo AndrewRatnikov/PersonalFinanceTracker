@@ -42,7 +42,7 @@ About 214 top-level functions: expenses, categories, income, budgets, recurring,
 
 **Fix:** split by domain into `src/lib/localDb/` (core store/crypto/lock, then one file per record type, sync, spaces) and keep `localDb.ts` as a re-export so imports and test mocks stay unchanged.
 
-**Done** (2026-11-21, PR #TBD): split into `src/lib/db/` behind the `localDb.ts` barrel; see the ADR.
+**Done** (2026-11-21, PR #45): split into `src/lib/db/` behind the `localDb.ts` barrel; see the ADR.
 
 ### 4. `CLAUDE.md` is 77 KB
 
@@ -62,7 +62,7 @@ Everything runs in jsdom with a mocked IndexedDB. The riskiest paths (WebCrypto,
 
 **Fix:** reword before turning the flags on. Add it to `docs/release/accounts-sync-family-checklist.md`.
 
-**Done** (2026-12-19, PR #TBD): the landing copy is true with and without sync; the pricing note and privacy intro switch with it.
+**Done** (2026-12-19, PR #45): the landing copy is true with and without sync; the pricing note and privacy intro switch with it.
 
 ### 7. No error reporting
 
