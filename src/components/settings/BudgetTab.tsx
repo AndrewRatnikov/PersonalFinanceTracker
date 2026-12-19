@@ -134,14 +134,20 @@ function BudgetRow({
 
   return (
     <Card className="border-border bg-card/40">
-      <CardContent className="px-3 py-2.5 flex items-center gap-3">
+      <CardContent
+        data-testid="budget-row"
+        className="px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 sm:flex-nowrap"
+      >
         {category.icon && (
           <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-secondary/50 text-base shadow-sm flex-shrink-0">
             {category.icon}
           </div>
         )}
         <div className="flex-1 min-w-0 flex flex-col">
-          <span className="text-sm font-medium text-foreground truncate">
+          <span
+            data-testid="budget-row-name"
+            className="text-sm font-medium text-foreground truncate"
+          >
             {category.name}
           </span>
           {storedElsewhere && (
@@ -154,26 +160,31 @@ function BudgetRow({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div
+          data-testid="budget-row-controls"
+          className="flex w-full items-center gap-2 sm:w-auto"
+        >
           <Input
             type="number"
+            data-testid="budget-row-limit"
             min="0.01"
             step="0.01"
             placeholder={t('settings.budget.limit')}
             value={limit}
             onChange={(e) => setLimit(e.target.value)}
             disabled={isPending || readOnly}
-            className="w-28 h-8 text-sm"
+            className="h-8 min-w-0 flex-1 text-base sm:w-28 sm:flex-none sm:text-sm"
           />
           <span
             data-testid="budget-row-currency"
-            className="w-10 text-xs font-medium text-muted-foreground"
+            className="w-10 shrink-0 text-xs font-medium text-muted-foreground"
           >
             {currencyLabel(mainCurrency)}
           </span>
 
           <Button
             size="sm"
+            data-testid="budget-row-save"
             onClick={() => saveMutation.mutate()}
             disabled={!canSave}
             className="h-8 px-3 text-xs"
@@ -187,6 +198,7 @@ function BudgetRow({
                 <Button
                   variant="ghost"
                   size="icon"
+                  data-testid="budget-row-delete"
                   disabled={isPending || readOnly}
                   className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-transparent transition-colors"
                   aria-label={t('settings.budget.remove')}

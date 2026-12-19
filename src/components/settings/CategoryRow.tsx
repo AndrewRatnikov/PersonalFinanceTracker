@@ -114,17 +114,18 @@ export function CategoryRow({
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
             maxLength={40}
-            className="flex-1 bg-transparent border-none text-foreground text-sm focus-visible:ring-0 focus-visible:ring-offset-0 h-auto p-0 font-medium"
+            className="min-w-0 flex-1 bg-transparent border-none text-foreground text-base sm:text-sm focus-visible:ring-0 focus-visible:ring-offset-0 h-auto p-0 font-medium"
           />
           <Input
             type="text"
+            data-testid="category-edit-icon"
             value={editIcon}
             onChange={(e) => setEditIcon(e.target.value)}
             placeholder={t('settings.categories.iconShort')}
             aria-label={t('settings.categories.icon')}
-            className="w-16 bg-transparent border-none text-muted-foreground text-sm focus-visible:ring-0 focus-visible:ring-offset-0 h-auto p-0 text-center"
+            className="w-16 bg-transparent border-none text-muted-foreground text-base sm:text-sm focus-visible:ring-0 focus-visible:ring-offset-0 h-auto p-0 text-center"
           />
-          <div className="flex items-center gap-1">
+          <div data-testid="category-edit-actions" className="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
@@ -156,15 +157,18 @@ export function CategoryRow({
       data-testid="category-row"
       className="border-border bg-card/40 transition-colors hover:bg-accent/30 group"
     >
-      <CardContent className="px-3 py-2.5 flex items-center gap-3">
+      <CardContent className="px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 sm:flex-nowrap">
         {category.icon && (
-          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-secondary/50 text-base shadow-sm">
+          <div
+            data-testid="category-row-icon"
+            className="flex shrink-0 items-center justify-center w-8 h-8 rounded-lg bg-secondary/50 text-base shadow-sm"
+          >
             {category.icon}
           </div>
         )}
         <span
           data-testid="category-row-name"
-          className="flex-1 text-sm font-medium text-foreground"
+          className="min-w-0 flex-1 truncate text-sm font-medium text-foreground"
         >
           {category.name}
         </span>
@@ -176,7 +180,7 @@ export function CategoryRow({
           value={pendingCurrency ?? category.defaultCurrency ?? ''}
           onChange={(e) => void saveCurrency(e.target.value)}
           disabled={isPending || readOnly}
-          className="h-11 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-8"
+          className="order-last h-11 w-full rounded-md border border-input bg-background px-2 text-base text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:order-none sm:h-8 sm:w-auto sm:text-xs"
         >
           <option value="">{t('settings.general.mainCurrency')}</option>
           {CURRENCIES.map((code) => (
@@ -186,7 +190,10 @@ export function CategoryRow({
           ))}
         </select>
 
-        <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+        <div
+          data-testid="category-row-actions"
+          className="flex shrink-0 items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+        >
           <Button
             variant="ghost"
             size="icon"
