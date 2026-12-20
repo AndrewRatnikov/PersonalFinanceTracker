@@ -328,8 +328,10 @@ describe('createBackup: tombstones in, rev out', () => {
 
     const payload = await readPayload(await createBackup())
 
-    const tomb = <T extends { id: string }>(list: Array<T>, id: string) =>
-      list.find((r) => r.id === id) as (T & { deletedAt?: string; updatedAt?: string }) | undefined
+    const tomb = <T extends { id: string }>(
+      list: Array<T & { deletedAt?: string; updatedAt?: string }>,
+      id: string,
+    ) => list.find((r) => r.id === id)
     expect(tomb(payload.expenses, s.ride.id)?.deletedAt).toBe(T2)
     expect(tomb(payload.income, s.salary.id)?.deletedAt).toBe(T2)
     expect(tomb(payload.budgets, s.budget.id)?.deletedAt).toBe(T2)

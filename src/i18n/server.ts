@@ -15,7 +15,7 @@ export const getRequestLang: () => Promise<Lang | null> = createIsomorphicFn()
     // test) never loads server code.
     const { getRequestHeader } = await import('@tanstack/react-start/server')
     const header = (name: string) =>
-      getRequestHeader(name as Parameters<typeof getRequestHeader>[0]) ?? null
+      getRequestHeader(name) ?? null
     if (process.env.TSS_PRERENDERING === 'true' || header('x-tss_shell') === 'true') {
       return null
     }

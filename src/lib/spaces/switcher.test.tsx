@@ -28,12 +28,20 @@ import {
   useSwitchGuard,
 } from '@/lib/spaces/switcher'
 
-const h = vi.hoisted(() => ({
+interface HoistedState {
+  available: boolean
+  held: Set<string>
+  readOnly: boolean
+  famState: Record<string, unknown>
+  syncState: Record<string, unknown>
+}
+
+const h = vi.hoisted((): HoistedState => ({
   available: true,
   held: new Set<string>(),
   readOnly: false,
-  famState: { status: 'synced', spaceId: 'fam-1', name: 'Our home', readOnly: false } as Record<string, unknown>,
-  syncState: { status: 'synced', readOnly: false, space: null } as Record<string, unknown>,
+  famState: { status: 'synced', spaceId: 'fam-1', name: 'Our home', readOnly: false },
+  syncState: { status: 'synced', readOnly: false, space: null },
 }))
 
 vi.mock('@/lib/featureFlags', () => ({ ENABLE_ACCOUNTS: true, ENABLE_SYNC: true, ENABLE_SPACES: true }))

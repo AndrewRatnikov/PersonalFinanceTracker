@@ -546,7 +546,7 @@ export function parseBackupFile(text: string): MinimaBackupV1 {
   }
   return {
     ...(data as unknown as MinimaBackupV1),
-    payload: { ...payload, enc } as MinimaBackupV1['payload'],
+    payload: { ...payload, enc },
   }
 }
 
@@ -578,7 +578,7 @@ export async function defaultRestoreMode(): Promise<RestoreMode> {
       const value = await decryptValue(dek, raw)
       if (
         Array.isArray(value) &&
-        value.some((r) => isObject(r) && isLive(r as { deletedAt?: string }))
+        value.some((r) => isObject(r) && isLive(r))
       ) {
         return 'merge'
       }

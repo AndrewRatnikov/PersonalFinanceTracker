@@ -58,7 +58,7 @@ import { SpaceSwitchProvider } from '@/lib/spaces/switcher'
 import { DATA_ROUTES, isDataRoute } from '@/lib/vaultSession'
 import { Route } from '@/routes/recurring'
 
-const h = vi.hoisted(() => ({ fam: {} as Record<string, unknown> }))
+const h = vi.hoisted(() => ({ fam: {} }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactRouter>()

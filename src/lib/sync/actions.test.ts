@@ -172,7 +172,7 @@ function setup(): Setup {
   }
   const ports = { local, vault, meta } as unknown as SyncPorts
   const actions = createSyncActions({
-    api: api as unknown as CloudApi,
+    api: api,
     engine: engine as unknown as SyncEngine,
     ports,
     deviceIds,

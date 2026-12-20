@@ -410,7 +410,7 @@ describe('Budget: shared limits and the by-member breakdown (hand-computed)', ()
 
 describe('CSV in the active space', () => {
   async function exportFrom(value: Partial<ActiveSpaceState>) {
-    vi.mocked(exportAllLocalData).mockResolvedValue(undefined as never)
+    vi.mocked(exportAllLocalData).mockResolvedValue(undefined)
     renderTab(<DataToolsTab />, value)
     fireEvent.click(await screen.findByTestId('csv-export-btn'))
     await waitFor(() => expect(exportAllLocalData).toHaveBeenCalledTimes(1))

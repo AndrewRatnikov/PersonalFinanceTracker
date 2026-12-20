@@ -491,7 +491,7 @@ describe('Settings query error', () => {
   })
 
   it('CategoriesTab shows categories-tab and no error when categories load', async () => {
-    vi.mocked(getAllCategories).mockResolvedValue(food as never)
+    vi.mocked(getAllCategories).mockResolvedValue(food)
 
     renderUi(<CategoriesTab />)
 
@@ -506,7 +506,7 @@ describe('Settings query error', () => {
   })
 
   it('CategoriesTab shows the income error in the income section and Retry calls getAllIncomeCategories again', async () => {
-    vi.mocked(getAllCategories).mockResolvedValue(food as never)
+    vi.mocked(getAllCategories).mockResolvedValue(food)
     vi.mocked(getAllIncomeCategories).mockRejectedValue(new Error('boom'))
 
     renderUi(<CategoriesTab />)
@@ -529,7 +529,7 @@ describe('Settings query error', () => {
   it('BudgetTab renders query-error and Retry calls getAllBudgets again', async () => {
     vi.mocked(getAllBudgets).mockRejectedValue(new Error('boom'))
 
-    renderUi(<BudgetTab categories={food as never} />)
+    renderUi(<BudgetTab categories={food} />)
 
     await screen.findByTestId('query-error')
     expect(getAllBudgets).toHaveBeenCalledTimes(1)
@@ -542,7 +542,7 @@ describe('Settings query error', () => {
   })
 
   it('BudgetTab shows budget-tab and no error when budgets load', async () => {
-    renderUi(<BudgetTab categories={food as never} />)
+    renderUi(<BudgetTab categories={food} />)
 
     await screen.findByTestId('budget-tab')
     await waitFor(() => {

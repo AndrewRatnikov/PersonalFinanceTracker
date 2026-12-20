@@ -167,7 +167,7 @@ describe('findBelowFloor', () => {
 describe('package-lock.json critical advisory floors', () => {
   it('is lockfileVersion 3 and has packages', () => {
     expect(lock.lockfileVersion).toBe(3)
-    expect(lock.packages['node_modules/proxy-addr']).toBeDefined()
+    expect(lock.packages['node_modules/seroval']).toBeDefined()
   })
 
   it.each(floors)(

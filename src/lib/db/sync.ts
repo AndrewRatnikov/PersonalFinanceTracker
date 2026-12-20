@@ -205,7 +205,7 @@ export async function compactTombstonesIn(
       const lists = new Map<string, Array<Revisioned>>()
       for (const key of chunkKeys) lists.set(key, await readChunk(ctx, key))
       for (const key of singleKeys) {
-        lists.set(key, ((await readStore(ctx, key)) ?? []) as Array<Revisioned>)
+        lists.set(key, (await readStore(ctx, key)) ?? [])
       }
       const values: Record<string, Array<Revisioned>> = {}
       let count = 0

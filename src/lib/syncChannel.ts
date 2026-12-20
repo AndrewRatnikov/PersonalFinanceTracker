@@ -45,7 +45,7 @@ function createDefaultChannel(): SyncChannel | null {
     const channel = new BroadcastChannel(SYNC_CHANNEL_NAME)
     // Node (vitest) keeps the process alive while a channel is open.
     ;(channel as unknown as { unref?: () => void }).unref?.()
-    return channel as unknown as SyncChannel
+    return channel
   } catch {
     return null
   }

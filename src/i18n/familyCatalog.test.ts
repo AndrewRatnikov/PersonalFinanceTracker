@@ -195,9 +195,9 @@ describe('plurals', () => {
   })
 
   it('count is substituted and the forms differ', () => {
-    expect(translatePlural('en', 'family.entries' as never, 1)).not.toBe(translatePlural('en', 'family.entries' as never, 5))
-    expect(translatePlural('en', 'family.entries' as never, 5)).toContain('5')
-    const forms = new Set([1, 2, 5, 21].map((n) => translatePlural('uk', 'join.members' as never, n)))
+    expect(translatePlural('en', 'family.entries', 1)).not.toBe(translatePlural('en', 'family.entries', 5))
+    expect(translatePlural('en', 'family.entries', 5)).toContain('5')
+    const forms = new Set([1, 2, 5, 21].map((n) => translatePlural('uk', 'join.members', n)))
     expect(forms.size).toBeGreaterThan(2)
   })
 })
@@ -213,8 +213,8 @@ describe('both catalogs have the same Family keys', () => {
   })
 
   it('translate returns the catalog string with parameters filled in', () => {
-    expect(translate('en', 'family.pending.waiting' as never, { email: 'a@b.c' } as never)).toBe('Waiting for a@b.c to approve')
-    expect(translate('en', 'family.pending.waiting' as never, { email: 'x@y.z' } as never)).not.toContain('a@b.c')
+    expect(translate('en', 'family.pending.waiting', { email: 'a@b.c' })).toBe('Waiting for a@b.c to approve')
+    expect(translate('en', 'family.pending.waiting', { email: 'x@y.z' })).not.toContain('a@b.c')
   })
 })
 
