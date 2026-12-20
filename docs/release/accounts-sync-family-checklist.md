@@ -25,6 +25,7 @@ Nothing here changes the app's behaviour while the flags are off: with all three
 
 - [ ] `src/lib/legal.ts`: `LEGAL_OPERATOR_NAME` and `LEGAL_CONTACT_EMAIL` are the real operator name and a monitored contact address (no `TODO(owner)` left).
 - [ ] `/privacy` and `/terms` reviewed in both languages (accounts, encrypted sync, the Family space: who sees what); `LEGAL_LAST_UPDATED` updated if the text changed.
+- [x] Landing copy matches the beta: pricing note and privacy intro switch with sync; the offline card is true with or without sync
 
 ## 4. Plans and free access
 
