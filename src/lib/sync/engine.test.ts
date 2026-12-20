@@ -319,7 +319,7 @@ function createHarness(
 
   const ports = { local, vault, meta } as unknown as SyncPorts
   const engine = createSyncEngine({
-    api: api as unknown as CloudApi,
+    api: api,
     ports,
     getUserId: () => state.userId,
     crypto: fakeCrypto,
@@ -344,7 +344,7 @@ function createHarness(
     states,
     events,
     state,
-    locks: lockState as Harness['locks'] & { held: boolean },
+    locks: lockState,
     timers,
     env: {
       fire(target, type) {

@@ -59,7 +59,7 @@ vi.mock('@/lib/sync/runtime', () => ({ getSyncRuntime: vi.fn() }))
 vi.mock('@/lib/backup', () => ({ downloadBackup: vi.fn(() => Promise.resolve()) }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children, ...rest }: { to: string; children?: ReactNode }) => (
-    <a href={to} {...(rest as object)}>
+    <a href={to} {...(rest)}>
       {children}
     </a>
   ),
@@ -174,7 +174,7 @@ function use(options: { family?: FamilySyncState; personal?: SyncState['status']
 const LANGS: Array<Lang> = ['en', 'uk']
 
 function t(lang: Lang, key: string, params?: Record<string, string | number>): string {
-  return translate(lang, key as never, params as never)
+  return translate(lang, key as never, params)
 }
 
 beforeEach(() => {

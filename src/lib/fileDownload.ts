@@ -19,7 +19,7 @@ function isAbortError(err: unknown): boolean {
 
 function shareNavigator(): ShareNavigator | null {
   if (typeof navigator === 'undefined') return null
-  return navigator as ShareNavigator
+  return navigator
 }
 
 function download(blob: Blob, filename: string): void {

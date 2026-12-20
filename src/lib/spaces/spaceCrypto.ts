@@ -209,7 +209,7 @@ async function envelopeKey(
   let epk: CryptoKey
   let mine: CryptoKey
   try {
-    epk = await crypto.subtle.importKey('jwk', publicOnly(epkJwk as JsonWebKey), EC_PARAMS, false, [])
+    epk = await crypto.subtle.importKey('jwk', publicOnly(epkJwk), EC_PARAMS, false, [])
   } catch {
     throw new SpaceKeyError('invalid', 'Malformed ephemeral key')
   }

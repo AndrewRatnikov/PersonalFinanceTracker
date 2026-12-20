@@ -102,7 +102,7 @@ export async function rekeyLiveData(
         for (const key of REKEY_SINGLE_KEYS) {
           const raw = await get<unknown>(key, s)
           if (raw === undefined) continue
-          singles.set(key, ((await readStore(P, key)) ?? []) as Array<Revisioned>)
+          singles.set(key, (await readStore(P, key)) ?? [])
         }
         const settings = await readStore(P, 'syncedSettings')
         const identity = await readStore(P, 'identity')

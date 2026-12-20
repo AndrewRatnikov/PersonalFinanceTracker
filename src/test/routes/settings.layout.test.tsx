@@ -195,7 +195,7 @@ function spaceState(
     memberId: null,
     switchTo: vi.fn(),
     registerGuard: () => () => undefined,
-  } as ReturnType<typeof useSpaceSwitch>
+  }
 }
 
 // The search store that the spied Route.useSearch reads.

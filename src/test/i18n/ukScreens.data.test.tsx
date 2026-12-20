@@ -937,7 +937,7 @@ describe('Analytics page in Ukrainian', () => {
 
 describe('every Settings tab in Ukrainian', () => {
   function openTab(tab: string) {
-    vi.spyOn(SettingsRoute, 'useSearch').mockReturnValue({ tab } as never)
+    vi.spyOn(SettingsRoute, 'useSearch').mockReturnValue({ tab })
     return renderRoute(SettingsRoute)
   }
 

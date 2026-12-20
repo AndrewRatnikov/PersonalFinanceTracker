@@ -161,7 +161,7 @@ describe('familyErrorMessage', () => {
 
     const text = familyErrorMessage(cloudError('something_new'))
 
-    expect(text).toBe(translate('en', 'family.errors.generic' as never, { code: 'something_new' }))
+    expect(text).toBe(translate('en', 'family.errors.generic', { code: 'something_new' }))
     expect(text).toContain('something_new')
   })
 
@@ -170,8 +170,8 @@ describe('familyErrorMessage', () => {
     const action = Object.assign(new Error('x'), { name: 'FamilyActionError', code: 'name_mismatch' })
     const readOnly = Object.assign(new Error('x'), { name: 'SpaceReadOnlyError', code: 'space-read-only', spaceId: 's' })
 
-    expect(familyErrorMessage(action)).toBe(translate('en', 'family.errors.nameMismatch' as never))
-    expect(familyErrorMessage(readOnly)).toBe(translate('en', 'family.errors.readOnly' as never))
+    expect(familyErrorMessage(action)).toBe(translate('en', 'family.errors.nameMismatch'))
+    expect(familyErrorMessage(readOnly)).toBe(translate('en', 'family.errors.readOnly'))
   })
 })
 

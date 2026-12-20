@@ -35,7 +35,7 @@ interface ExchangeAuthCodeInput {
 }
 
 export const exchangeAuthCode = createServerFn({ method: 'POST' })
-  .inputValidator((input: unknown): ExchangeAuthCodeInput => {
+  .validator((input: unknown): ExchangeAuthCodeInput => {
     if (typeof input !== 'object' || input === null) {
       throw new Error('Invalid auth payload')
     }

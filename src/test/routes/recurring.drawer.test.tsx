@@ -338,7 +338,7 @@ describe('recurring drawer from the URL: opening', () => {
   })
 
   it('a valid edit wins over add', async () => {
-    search = { edit: 'e1', add: 'recurring' } as RecurringSearch
+    search = { edit: 'e1', add: 'recurring' }
     renderPage()
 
     expect((await screen.findByTestId('recurring-drawer')).getAttribute('data-mode')).toBe('edit')
