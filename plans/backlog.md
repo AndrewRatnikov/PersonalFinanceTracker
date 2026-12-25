@@ -1,5 +1,7 @@
 # Backlog
 
+> **Historical.** This describes the original Supabase-based design and is no longer kept up to date. The current spec is docs/free-tier-spec.md; the roadmap is in docs/project-review-2026-11-13.md (Planned features).
+
 Items ranked by urgency. Each block is self-contained — implement top to bottom.
 
 ---
