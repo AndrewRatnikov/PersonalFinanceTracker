@@ -147,15 +147,3 @@ assert the negative.
 shared component (for example `conversion-pending-settings-link` inside
 `ConversionPendingNote`) can never succeed. Spread the rest:
 `Link: ({ to, children, ...rest }) => <a href={to} {...rest}>{children}</a>`.
-
-## `list_devices` ordering test is flaky
-
-`src/test/sql/syncServer.permissions.test.ts` › "list_devices is ordered by
-created_at and includes removed devices" fails now and then with the
-second and third device swapped. The three devices are registered back to
-back and can share a `created_at`; `list_devices` then breaks the tie on
-`device_id`, a random UUID (`supabase/migrations/20261023000000_sync_server.sql`,
-`order by d.created_at, d.device_id`). A failure there on a change that
-touches no SQL, sync or device code is not a regression: re-run. The real
-fix (distinct timestamps in the test, or a stable tie-break) belongs to its
-own change.
