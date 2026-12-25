@@ -33,6 +33,7 @@ vi.mock('@/lib/featureFlags', () => ({
   get ENABLE_SYNC() {
     return flags.sync
   },
+  ENABLE_PASSKEY_UNLOCK: false,
 }))
 vi.mock('@/lib/accountSession', () => ({
   useAccountsVisible: vi.fn(),
