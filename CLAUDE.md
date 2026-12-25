@@ -14,6 +14,8 @@ npm run lint       # ESLint
 npm run check      # prettier --write + eslint --fix
 ```
 
+CI runs typecheck, lint, test and test:precache on every PR and on main (`.github/workflows/ci.yml`), on the Node version in `.nvmrc`.
+
 Tests use Vitest + jsdom (`vitest.config.ts`, separate from `vite.config.ts`) and live next to the module they test; route tests live in `src/test/routes/`. SQL tests run the Supabase migration in PGlite (`@electric-sql/pglite`, dev dependency) through the harness in `src/test/sql/harness.ts` (a Supabase stand-in: `auth.users`, `auth.uid()`, the `anon` / `authenticated` roles and Supabase's default privileges); every SQL / PGlite test file starts with `// @vitest-environment node`. See `.claude/rules/testing.md`.
 
 ## Architecture
