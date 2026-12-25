@@ -36,6 +36,8 @@ There is no `.github` folder. Tests, lint, typecheck and `test:precache` run onl
 
 **Fix:** one GitHub Actions workflow on pull requests: `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:precache`.
 
+**Done** (2026-12-25, PR #47): `.github/workflows/ci.yml` runs all four checks on every pull request to `main` and every push to `main`, on the Node version in `.nvmrc`.
+
 ### 3. `src/lib/localDb.ts` is 4,574 lines
 
 About 214 top-level functions: expenses, categories, income, budgets, recurring, sync hooks, spaces and conversion writes in one file. `src/lib/backup.ts` (1,696 lines) is the next candidate.
