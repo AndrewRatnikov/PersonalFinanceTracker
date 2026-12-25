@@ -147,3 +147,14 @@ assert the negative.
 shared component (for example `conversion-pending-settings-link` inside
 `ConversionPendingNote`) can never succeed. Spread the rest:
 `Link: ({ to, children, ...rest }) => <a href={to} {...rest}>{children}</a>`.
+
+## A new feature flag breaks every factory mock of `@/lib/featureFlags` on its path
+
+About two dozen test files mock flags with
+`vi.mock('@/lib/featureFlags', () => ({ ENABLE_X: false, ... }))`. A factory
+mock replaces the whole module, so a component that starts importing a new
+flag makes those tests throw `No "ENABLE_NEW" export is defined on the mock`.
+This includes tests that render the component indirectly (for example
+`UnlockScreen` through `PasswordUnlockDialog` or a route). When you add a flag,
+`grep -rln "vi.mock('@/lib/featureFlags'" src` and add the new key (usually
+`false`) to every mock whose test renders a component that reads it.
