@@ -14,3 +14,7 @@ export const ENABLE_SYNC: boolean = import.meta.env.VITE_ENABLE_SYNC === 'true'
 // yet (later runs add the switcher and the Family screens).
 export const ENABLE_SPACES: boolean =
   import.meta.env.VITE_ENABLE_SPACES === 'true'
+
+// Unlock with a passkey (WebAuthn PRF, docs/free-tier-spec.md §4.6). Off by default.
+export const ENABLE_PASSKEY_UNLOCK: boolean =
+  import.meta.env.VITE_ENABLE_PASSKEY_UNLOCK === 'true'
