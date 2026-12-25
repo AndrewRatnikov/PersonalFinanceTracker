@@ -30,6 +30,8 @@ It says nothing about the real architecture. `docs/prd.md` and `plans/backlog.md
 
 **Fix:** rewrite the README (what the app is, local-first and encryption in a paragraph, commands, where the spec and ADRs live). Mark the PRD and backlog as historical or delete them; `docs/free-tier-spec.md` is the real source.
 
+**Done** (2026-12-25, PR #49): the README now describes the app, how data is stored, getting started, the commands, CI and where the docs live; `docs/prd.md` and `plans/backlog.md` carry a "Historical" note pointing to the spec and the roadmap.
+
 ### 2. No CI
 
 There is no `.github` folder. Tests, lint, typecheck and `test:precache` run only locally or in the orchestrator.
@@ -80,10 +82,10 @@ The go-live checklist says to watch client error reports, but no reporting was f
 
 ### 9. Smaller items
 
-- `nitro` is pinned to a nightly build (`nitro-nightly@3.0.1-20260402…`); move to a stable release when one exists.
-- `@tanstack/react-devtools` and `@tanstack/react-router-devtools` are in `dependencies`; they belong in `devDependencies`.
-- The dead `ENABLE_SUPABASE_SYNC` stub is still at the top of `localDb.ts`.
-- History is mostly per-file "modify: x" commits; squash orchestrator runs on merge.
+- `nitro` is pinned to a nightly build (`nitro-nightly@3.0.1-20260402…`); move to a stable release when one exists. Waiting: stable nitro 3.0.26122300 was published 2026-12-23; upgrade after 2026-12-30 (.npmrc min-release-age=7).
+- `@tanstack/react-devtools` and `@tanstack/react-router-devtools` are in `dependencies`; they belong in `devDependencies`. Done (PR #49).
+- The dead `ENABLE_SUPABASE_SYNC` stub is still at the top of `localDb.ts`. Done (PR #31, removed in the localDb split).
+- History is mostly per-file "modify: x" commits; squash orchestrator runs on merge. Repository setting for the owner.
 
 ---
 

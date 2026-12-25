@@ -1,5 +1,7 @@
 # PRD: MinimaSpend
 
+> **Historical.** This describes the original Supabase-based design and is no longer kept up to date. The current spec is docs/free-tier-spec.md; the roadmap is in docs/project-review-2026-11-13.md (Planned features).
+
 ## 1. Product Summary
 
 MinimaSpend is a minimalist, mobile-first PWA for personal expense and income tracking. The core value proposition is a frictionless entry flow, flexible date-range analytics, and full data ownership — no bank sync, no subscriptions, no noise.
