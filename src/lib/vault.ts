@@ -3,7 +3,13 @@
 //
 //   password ──PBKDF2-SHA256 (600k, salt)──► KEK_pw ─┐
 //                                                    ├─ AES-GCM wrap ─► DEK
-//   recovery key ──HKDF-SHA256 (salt)──────► KEK_rc ─┘
+//   recovery key ──HKDF-SHA256 (salt)──────► KEK_rc ─┤
+//   passkey PRF ──HKDF-SHA256 (salt)───────► KEK_pk ─┘  (per device, optional)
+//
+// The third wrap is not in the header: it lives in `meta:passkey`, is never
+// synced or backed up, and is handled by vaultPasskey.ts (spec §4.6). Every
+// operation here that changes the DEK (createVault, adoptCloudVault,
+// joinCloudVault) removes that record in the same transaction.
 //
 // The DEK is a random 256-bit key. In use it is a non-extractable CryptoKey
 // held by localDb (`unlockLocalDb`); its raw bytes only exist while a vault is
@@ -58,6 +64,8 @@ import type { RekeyResult } from './localDb'
 
 export const META_VAULT_KEY = 'meta:vault'
 export const META_SETTINGS_KEY = 'meta:settings'
+// This device's passkey wrap of the DEK (vaultPasskey.ts). Not a data key.
+export const META_PASSKEY_KEY = 'meta:passkey'
 export const PBKDF2_ITERATIONS = 600_000
 
 const VERIFIER_SENTINEL = 'minima-verify-v2'
@@ -112,6 +120,10 @@ export type VaultErrorCode =
   | 'damaged'
   | 'throttled'
   | 'invalid-state'
+  | 'passkey-unsupported'
+  | 'passkey-cancelled'
+  | 'passkey-failed'
+  | 'passkey-stale'
 
 export class VaultError extends Error {
   readonly code: VaultErrorCode
@@ -211,7 +223,8 @@ async function recordFailure(store: UseStore): Promise<void> {
   })
 }
 
-async function recordSuccess(store: UseStore): Promise<void> {
+// @internal: for src/lib/vaultPasskey.ts only; not part of the vault API.
+export async function recordSuccess(store: UseStore): Promise<void> {
   await withWriteLock(META_SETTINGS_KEY, async () => {
     const s = await readSettingsRaw(store)
     if (!s) return
@@ -393,6 +406,18 @@ async function readHeader(store: UseStore): Promise<VaultHeaderV2> {
   return raw
 }
 
+// The setMany entry that removes this device's passkey record together with a
+// DEK change, or nothing when there is no record (setMany can't delete; a key
+// holding undefined counts as no record). Callers hold the lock on the key,
+// or (joinCloudVault) hand the entry to rekeyLiveData, which locks it.
+async function passkeyRemoval(
+  store: UseStore,
+): Promise<Array<[string, undefined]>> {
+  return (await get<unknown>(META_PASSKEY_KEY, store)) === undefined
+    ? []
+    : [[META_PASSKEY_KEY, undefined]]
+}
+
 async function writeHeader(store: UseStore, header: VaultHeaderV2) {
   await set(META_VAULT_KEY, header, store)
 }
@@ -400,7 +425,8 @@ async function writeHeader(store: UseStore, header: VaultHeaderV2) {
 // Unwraps the raw DEK with the password or the recovery key. Applies the
 // shared brute-force counter: throttled attempts are rejected before deriving
 // anything, a wrong secret is counted. The caller must zero the result.
-async function unwrapDek(
+// @internal: for src/lib/vaultPasskey.ts only; not part of the vault API.
+export async function unwrapDek(
   store: UseStore,
   header: VaultHeaderV2,
   secret: { password: string } | { recoveryKey: string },
@@ -438,7 +464,8 @@ async function unwrapDek(
 
 // Imports the DEK and checks it against the header verifier. A DEK that
 // unwrapped but fails the verifier means the vault is damaged.
-async function openDek(
+// @internal: for src/lib/vaultPasskey.ts only; not part of the vault API.
+export async function openDek(
   header: Pick<VaultHeaderV2, 'verifier'>,
   dekBytes: Uint8Array<ArrayBuffer>,
 ): Promise<CryptoKey> {
@@ -559,7 +586,8 @@ export async function createVault(
   password: string,
 ): Promise<{ recoveryKey: string }> {
   const store = requireStore()
-  return withWriteLock([META_VAULT_KEY, META_SETTINGS_KEY], async () => {
+  const lockKeys = [META_VAULT_KEY, META_SETTINGS_KEY, META_PASSKEY_KEY]
+  return withWriteLock(lockKeys, async () => {
     const state = await getVaultState()
     if (state !== 'none') {
       throw new VaultError(
@@ -576,7 +604,11 @@ export async function createVault(
       const header = await buildHeader(password, dekBytes, recoveryBytes, dek)
       // One transaction: the header never exists without the unconfirmed flag.
       await setMany(
-        [[META_VAULT_KEY, header], await unconfirmedKeySettings(store)],
+        [
+          [META_VAULT_KEY, header],
+          await unconfirmedKeySettings(store),
+          ...(await passkeyRemoval(store)),
+        ],
         store,
       )
       unlockLocalDb(dek)
@@ -845,13 +877,14 @@ export async function adoptCloudVault(
     // Same nesting order (vault, then settings) as regenerateRecoveryKey.
     await withWriteLock(META_VAULT_KEY, async () => {
       if ((await getVaultState()) !== 'none') throw notFresh()
-      await withWriteLock(META_SETTINGS_KEY, async () => {
+      await withWriteLock([META_SETTINGS_KEY, META_PASSKEY_KEY], async () => {
         const settings: StoredSettings = { ...(await readSettingsRaw(store)) }
         delete settings.recoveryKeyConfirmed
         await setMany(
           [
             [META_VAULT_KEY, adopted],
             [META_SETTINGS_KEY, settings],
+            ...(await passkeyRemoval(store)),
           ],
           store,
         )
@@ -895,10 +928,13 @@ export async function joinCloudVault(
 
   const settings: StoredSettings = { ...(await readSettingsRaw(store)) }
   delete settings.recoveryKeyConfirmed
+  // The passkey wraps the old DEK. rekeyLiveData locks every `plain` key and
+  // writes them in its one setMany, so the removal commits with the re-key.
   const result = await rekeyLiveData(cloudDek, {
     plain: [
       [META_VAULT_KEY, header],
       [META_SETTINGS_KEY, settings],
+      ...(await passkeyRemoval(store)),
     ],
     syncPatch,
   })
