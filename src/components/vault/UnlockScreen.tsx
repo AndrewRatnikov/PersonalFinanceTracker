@@ -1,10 +1,13 @@
-import { useState } from 'react'
-import { Loader2, Lock } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { FingerprintPattern, Loader2, Lock } from 'lucide-react'
 
 import type { UnlockResult } from '@/lib/vault'
 import { useT } from '@/i18n'
 import { errorMessage } from '@/i18n/errors'
+import { ENABLE_PASSKEY_UNLOCK } from '@/lib/featureFlags'
+import { isPasskeySupported } from '@/lib/passkey/webauthn'
 import { VaultError, unlockWithPassword } from '@/lib/vault'
+import { getPasskeyStatus, unlockWithPasskey } from '@/lib/vaultPasskey'
 import { LanguageToggle } from '@/components/LanguageToggle'
 import { Button } from '@/components/ui/button'
 import {
@@ -33,7 +36,47 @@ export function UnlockScreen({
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [passkeyShown, setPasskeyShown] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
   const { t } = useT()
+  const busy = pending || passkeyPending
+
+  // Only reads whether to offer the button. WebAuthn itself runs from the
+  // click handler: Safari allows it only in a user gesture.
+  useEffect(() => {
+    if (!ENABLE_PASSKEY_UNLOCK || legacy) return
+    let cancelled = false
+    Promise.all([getPasskeyStatus(), isPasskeySupported()])
+      .then(([status, supported]) => {
+        if (!cancelled) setPasskeyShown(status === 'enrolled' && supported)
+      })
+      .catch(() => {
+        if (!cancelled) setPasskeyShown(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [legacy])
+
+  const handlePasskey = async () => {
+    setError(null)
+    setPasskeyPending(true)
+    try {
+      const result = await unlockWithPasskey()
+      onUnlocked(result)
+    } catch (err) {
+      if (err instanceof VaultError) {
+        if (err.code === 'passkey-cancelled') return
+        if (err.code === 'passkey-stale') setPasskeyShown(false)
+        setError(errorMessage(err))
+      } else {
+        console.error('Passkey unlock failed:', err instanceof Error ? err.name : typeof err)
+        setError(t('errors.unexpected'))
+      }
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -68,6 +111,36 @@ export function UnlockScreen({
           </CardDescription>
         </CardHeader>
 
+        {passkeyShown && (
+          <CardContent className="flex flex-col gap-1.5 mb-4">
+            <Button
+              type="button"
+              className="w-full"
+              data-testid="unlock-passkey-btn"
+              onClick={() => void handlePasskey()}
+              disabled={busy}
+            >
+              {passkeyPending ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {t('vault.unlock.passkeyWaiting')}
+                </>
+              ) : (
+                <>
+                  <FingerprintPattern className="mr-2 h-4 w-4" />
+                  {t('vault.unlock.passkey')}
+                </>
+              )}
+            </Button>
+            <p
+              data-testid="unlock-passkey-hint"
+              className="text-xs text-muted-foreground text-center"
+            >
+              {t('vault.unlock.passkeyHint')}
+            </p>
+          </CardContent>
+        )}
+
         <form onSubmit={(e) => void handleSubmit(e)}>
           <CardContent className="flex flex-col gap-4 mb-4">
             <div className="flex flex-col gap-1.5">
@@ -80,7 +153,7 @@ export function UnlockScreen({
                 onChange={(e) => setPassword(e.target.value)}
                 autoFocus
                 autoComplete="current-password"
-                disabled={pending}
+                disabled={busy}
               />
             </div>
 
@@ -96,7 +169,7 @@ export function UnlockScreen({
               type="submit"
               className="w-full"
               data-testid="unlock-submit"
-              disabled={pending}
+              disabled={busy}
             >
               {pending ? (
                 <>
@@ -114,7 +187,7 @@ export function UnlockScreen({
                 size="sm"
                 data-testid="unlock-forgot-password"
                 onClick={onForgotPassword}
-                disabled={pending}
+                disabled={busy}
               >
                 {t('vault.unlock.forgotPassword')}
               </Button>

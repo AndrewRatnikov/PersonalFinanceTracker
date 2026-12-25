@@ -11,8 +11,10 @@ import {
 } from '@/lib/appSettings'
 import { t as translateNow, useT } from '@/i18n'
 import { errorMessage } from '@/i18n/errors'
+import { ENABLE_PASSKEY_UNLOCK } from '@/lib/featureFlags'
 import { VaultError, changePassword, regenerateRecoveryKey } from '@/lib/vault'
 import { lockApp } from '@/lib/vaultSession'
+import { PasskeyCard } from '@/components/settings/PasskeyCard'
 import { RecoveryKeySaveStep } from '@/components/vault/RecoveryKeySaveStep'
 import { Button } from '@/components/ui/button'
 import {
@@ -366,6 +368,7 @@ export function SecurityTab() {
       <ChangePasswordCard />
       <RegenerateKeyCard />
       <AutoLockCard />
+      {ENABLE_PASSKEY_UNLOCK && <PasskeyCard />}
       <LockNowCard />
     </div>
   )

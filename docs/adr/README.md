@@ -58,6 +58,7 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-12-17](2026-12-17-income-merged-into-the-transactions-page.md) | Income is merged into the Transactions page, with one URL contract and `/income` as a redirect | Accepted |
 | [2026-12-18](2026-12-18-phone-header-chip-shrinks-before-the-wordmark.md) | On phones the space chip shrinks before the title, and the wordmark is hidden below 400 px | Accepted |
 | [2026-12-18](2026-12-18-text-controls-16px-on-phones-with-guard-test.md) | Every text-like form control is at least 16 px below `sm`, enforced by a compiler-API guard test | Accepted |
+| [2026-12-25](2026-12-25-per-device-passkey-unlock-with-webauthn-prf.md) | Passkey unlock is an optional, per-device third wrap of the DEK under a key derived from WebAuthn PRF output, outside the vault header and behind a flag | Accepted |
 
 ## Where else decisions live
 

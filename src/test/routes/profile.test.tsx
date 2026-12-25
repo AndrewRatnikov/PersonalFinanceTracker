@@ -81,6 +81,7 @@ vi.mock('@/lib/featureFlags', () => ({
   ENABLE_ACCOUNTS: false,
   ENABLE_SYNC: false,
   ENABLE_SPACES: false,
+  ENABLE_PASSKEY_UNLOCK: false,
 }))
 vi.mock('@/lib/accountSession', () => ({
   ACCOUNT_SESSION_QUERY_KEY: ['account-session'],

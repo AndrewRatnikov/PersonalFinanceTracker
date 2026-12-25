@@ -23,12 +23,18 @@ const VAULT_KEYS: Record<string, MessageKey> = {
   damaged: 'errors.vault.damaged',
   throttled: 'errors.vault.throttled',
   'invalid-state': 'errors.vault.invalidState',
+  'passkey-unsupported': 'errors.vault.passkeyUnsupported',
+  'passkey-cancelled': 'errors.vault.passkeyCancelled',
+  'passkey-failed': 'errors.vault.passkeyFailed',
+  'passkey-stale': 'errors.vault.passkeyStale',
 }
 
-// invalid-state covers three situations; the English message tells them apart.
+// invalid-state covers several situations; the English message tells them apart.
 const VAULT_INVALID_STATE_KEYS: Record<string, MessageKey> = {
   'No vault on this device': 'errors.vault.noVault',
   'This device already has data that is not in a new vault': 'errors.vault.dataExists',
+  'Vault is locked': 'errors.vault.locked',
+  'The vault changed during setup': 'errors.unexpected',
 }
 
 const BACKUP_KEYS: Record<string, MessageKey> = {

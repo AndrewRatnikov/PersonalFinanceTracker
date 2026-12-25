@@ -77,6 +77,7 @@ import { isValidFamilySpaceId, keyFor } from './spaces/types'
 import { postChanged } from './syncChannel'
 import { isLive, mergeRecord, sameTimeWinner } from './syncRecords'
 import {
+  META_PASSKEY_KEY,
   META_SETTINGS_KEY,
   META_VAULT_KEY,
   VaultError,
@@ -1458,7 +1459,7 @@ export async function restoreBackup(
     ...spaceLockKeys,
     META_SETTINGS_KEY,
     SYNC_META_KEY,
-    ...(adopt ? [META_VAULT_KEY] : []),
+    ...(adopt ? [META_VAULT_KEY, META_PASSKEY_KEY] : []),
   ]
 
   const result = await withWriteLock(lockKeys, async () => {
@@ -1594,6 +1595,11 @@ export async function restoreBackup(
         verifier: backup.vault.verifier,
       }
       entries.push([META_VAULT_KEY, header])
+      // This device's passkey wraps the old DEK: drop it in the same
+      // transaction (spec §4.6). Written only when a record exists.
+      if ((await get<unknown>(META_PASSKEY_KEY, store)) !== undefined) {
+        entries.push([META_PASSKEY_KEY, undefined])
+      }
     }
     const settings: Record<string, unknown> = {
       ...plain,

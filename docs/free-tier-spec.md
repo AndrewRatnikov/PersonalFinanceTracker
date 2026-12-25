@@ -118,10 +118,13 @@ The routes `/analytics`, `/transactions`, `/income` and `/settings` show the unl
 ```
 password ──PBKDF2-SHA256 (600k, salt)──► KEK_pw ─┐
                                                  ├─ AES-GCM wrap ─► DEK (random 256-bit)
-recovery key ──HKDF-SHA256 (salt)─────► KEK_rc ──┘                    │
+recovery key ──HKDF-SHA256 (salt)─────► KEK_rc ──┤                    │
+passkey PRF  ──HKDF-SHA256 (salt)─────► KEK_pk ──┘  (per device)      │
                                                                       ▼
                                                   encrypts every record/chunk (AES-GCM, random 96-bit IV)
 ```
+
+The `KEK_pk` wrap is optional, per device, and stored in `meta:passkey`, not in the header (§4.6).
 
 - The **DEK** is generated once per vault (`crypto.getRandomValues(32)`) and imported as a **non-extractable** `CryptoKey` for use. The raw bytes exist only during creation, wrapping and rewrapping, and are zeroed afterwards.
 - Changing the password or recovery key **re-wraps the DEK only**. Data is never re-encrypted for a password change.
@@ -168,6 +171,40 @@ Detection: `localStorage['minima_key_verify_<userId>']` exists and there is no `
 3. Write all re-encrypted values **plus** `meta:vault` (and `recoveryKeyConfirmed: false` in `meta:settings`) in **one IndexedDB transaction** (`setMany`). If anything fails, the v1 data stays untouched and the user can retry.
 4. Show the recovery key screen (§2.1 step 3).
 5. Only then remove the v1 localStorage keys (`minima_device_salt_*`, `minima_key_verify_*`, `minima_offline_user`).
+
+### 4.6 Passkey unlock (per device)
+
+An optional, opt-in third wrap of the DEK that unlocks this device with a passkey (Face ID, Touch ID, fingerprint, Windows Hello, a security key) through the WebAuthn PRF extension. It ships behind `ENABLE_PASSKEY_UNLOCK` (`VITE_ENABLE_PASSKEY_UNLOCK === 'true'`, off by default). Code: `src/lib/vaultPasskey.ts`; the WebAuthn port `src/lib/passkey/webauthn.ts` is the only module that calls `navigator.credentials`.
+
+**Storage.** One record per device, plaintext, in the same IndexedDB store as the data, under `meta:passkey`:
+
+```ts
+interface PasskeyRecordV1 {
+  v: 1
+  vaultId: string                  // the header's vaultId when it was created
+  credentialId: string             // base64url
+  prfSalt: string                  // base64, 32 bytes: the PRF eval input
+  hkdfSalt: string                 // base64, 16 bytes
+  wrapped: { iv: string; ct: string } // AES-GCM(KEK_pk, DEK)
+  createdAt: string                // ISO
+}
+```
+
+It isn't a data key: it's never synced and never in a backup, and hasLocalData, quarantine, migration, CSV and sync ignore it. `VaultHeaderV2` and the cloud header don't change. Clearing or wiping the store removes it.
+
+**KEK derivation.** `KEK_pk = HKDF-SHA256(ikm = the 32-byte PRF output, salt = hkdfSalt, info = 'minima-passkey-kek-v1')`, imported as a non-extractable AES-GCM 256 key. `wrapped` is AES-GCM of the raw DEK with additional data `minima-passkey-v1:${vaultId}:${credentialId}` (UTF-8). The PRF output and the raw DEK bytes are zeroed right after use and never logged or stored.
+
+**Turning it on** (Settings → Security) needs an unlocked vault and the vault password: the password confirms the user and is how the raw DEK is obtained. The password check counts toward the brute-force delay exactly like any other password check. The app then creates a passkey (user verification required) and takes the PRF output from the creation, or from one follow-up assertion when the authenticator only reports that PRF is enabled. With no PRF output nothing is stored ("passkey-unsupported"). The password is still required to create a vault, and the password and recovery key keep working as before.
+
+**Invalidation.**
+- Removed in the same transaction as the header/DEK change by createVault, joinCloudVault, adoptCloudVault and a restore that adopts the backup's vault (§7.3, fresh or orphaned device).
+- Kept by changePassword, regenerateRecoveryKey, resetPasswordWithRecoveryKey, adopting a cloud header with the same DEK, locking, and a merge or replace restore that doesn't adopt (the DEK stays the same).
+- Safety net: a record whose vaultId differs from the header's, or that no longer opens (AES-GCM failure), is deleted and the unlock answers "passkey-stale". A passkey that opens the DEK but fails the header verifier takes the same "Vault damaged" path as a password (§5.2).
+- Turning it off deletes the record and, where the browser supports `PublicKeyCredential.signalUnknownCredential`, tells the password manager the passkey is gone; it may still be listed there.
+
+**Brute-force rules** (§4.4). Passkey failures and cancels never count as failed attempts. A passkey unlock is allowed while a password delay is active (the delay is against password guessing; user verification happens on the authenticator), and a passkey success resets the counter.
+
+**Trade-off.** A synced passkey (iCloud Keychain, Google Password Manager) lives in that account, not only on this device. Anyone who has both a copy of this device's data and that account, and passes its user verification, can unlock this device's data. The passkey is never offered automatically; the user turns it on per device.
 
 ---
 
@@ -320,7 +357,6 @@ interface BackupPayload {
 
 - Cloud sync, multi-device sync, sharing, any server-side storage of user data (paid tier).
 - Server-side password reset (impossible by design).
-- Biometric unlock (WebAuthn PRF). Possible later and compatible with §4.1 as a third wrapping of the DEK.
 - Analytics or telemetry on user data.
 
 ---
