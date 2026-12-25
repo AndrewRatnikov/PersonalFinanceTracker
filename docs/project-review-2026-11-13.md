@@ -130,7 +130,7 @@ Each feature is checked against the main idea. This list replaces the earlier "W
 
 ### Next: remove the entry friction, without giving up privacy
 
-2. **Biometric / passkey unlock (WebAuthn PRF).** Cashew already has a biometric lock. Typing a password after every auto-lock is MinimaSpend's biggest daily friction. Spec §10 already allows it as a third wrapping of the data key. *Fits: private, faster.*
+2. **Biometric / passkey unlock (WebAuthn PRF).** Cashew already has a biometric lock. Typing a password after every auto-lock is MinimaSpend's biggest daily friction. Spec §10 already allows it as a third wrapping of the data key. *Fits: private, faster.* **Built behind `ENABLE_PASSKEY_UNLOCK`** (2026-12-25, PR #50): per-device passkey unlock as a third wrap of the DEK; see spec §4.6.
 3. **Bank statement file import (monobank, PrivatBank).** The user downloads a statement from the bank and imports it; parsing and category rules run on the device, and remembered rules ("Сільпо → Food") apply next time. Reuses the CSV import duplicate check. This answers the automatic-import apps with no token, no server and no bank password. *Fits: private, portable, Ukraine-first.*
 4. **One-line quick entry.** Type "65 кава" or "120 usd hosting" and get amount, currency, description and a suggested category from your own history, parsed on the device. Builds on the existing description suggestions. The old PRD listed text parsing as out of scope; the market has moved since. *Fits: fast, private. No cloud AI.*
 5. **More currencies.** Only UAH, USD and EUR today; the NBU feed already covers PLN, GBP, CHF and others. Small change, matters for anyone who travels or is paid abroad. *Fits: Ukraine-first.*
