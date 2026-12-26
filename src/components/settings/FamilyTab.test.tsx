@@ -438,10 +438,64 @@ describe.each(LANGS)('the owner overview (%s)', (lang) => {
     use({ family: family({ space: mySpace({ members: [member(ME, 'active', 'owner'), member(CAROL, 'pending'), member(BOB, 'pending')] }) }) })
     renderTab()
 
-    fireEvent.click(screen.getAllByTestId('family-request-approve-btn')[0])
-    await waitFor(() => expect(familyActions.approveMember).toHaveBeenCalledWith(CAROL))
+    // Approve waits for the safety code: nothing to compare, nothing to approve.
+    const approve = screen.getAllByTestId<HTMLButtonElement>('family-request-approve-btn')[0]
+    expect(approve.disabled).toBe(true)
+    await waitFor(() => expect(approve.disabled).toBe(false))
+    fireEvent.click(approve)
+    await waitFor(() =>
+      expect(familyActions.approveMember).toHaveBeenCalledWith(CAROL, member(CAROL, 'pending').public_key),
+    )
     fireEvent.click(screen.getAllByTestId('family-request-reject-btn')[1])
     await waitFor(() => expect(familyActions.rejectMember).toHaveBeenCalledWith(BOB))
+  })
+
+  it('Approve passes the key whose code is shown, and a changed code is pointed out', async () => {
+    const withKey = (publicKey: JsonWebKey) =>
+      family({
+        space: mySpace({
+          members: [member(ME, 'active', 'owner'), { ...member(CAROL, 'pending'), public_key: publicKey }],
+        }),
+      })
+    const first = { kty: 'EC', crv: 'P-256', x: 'AAAA', y: 'BBBB' }
+    const second = { kty: 'EC', crv: 'P-256', x: 'CCCC', y: 'DDDD' }
+    use({ family: withKey(first) })
+    const view = renderTab()
+    const code = () => screen.getByTestId('family-request-safety-code').textContent
+    await waitFor(async () => expect(code()).toContain(await safetyCode(first)))
+    expect(screen.queryByTestId('family-request-code-changed')).toBeNull()
+
+    use({ family: withKey(second) })
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <FamilyTab />
+      </QueryClientProvider>,
+    )
+
+    // The old code is never shown next to the new key.
+    expect(code()).not.toContain(await safetyCode(first))
+    await waitFor(async () => expect(code()).toContain(await safetyCode(second)))
+    expect(screen.getByTestId('family-request-code-changed').textContent).toBe(
+      t(lang, 'family.requests.codeChanged', { email: `${CAROL}@example.com` }),
+    )
+    fireEvent.click(screen.getByTestId('family-request-approve-btn'))
+    await waitFor(() => expect(familyActions.approveMember).toHaveBeenCalledWith(CAROL, second))
+  })
+
+  it('a refused approval says that the code changed', async () => {
+    familyActions.approveMember.mockRejectedValue(
+      Object.assign(new Error('key_changed'), { name: 'FamilyActionError', code: 'key_changed' }),
+    )
+    use({ family: family({ space: mySpace({ members: [member(ME, 'active', 'owner'), member(CAROL, 'pending')] }) }) })
+    renderTab()
+
+    const approve = screen.getByTestId<HTMLButtonElement>('family-request-approve-btn')
+    await waitFor(() => expect(approve.disabled).toBe(false))
+    fireEvent.click(approve)
+
+    await waitFor(() =>
+      expect(screen.getByTestId('family-action-error').textContent).toBe(t(lang, 'family.errors.keyChanged')),
+    )
   })
 
   it('the owner has Delete Family and no Leave', () => {

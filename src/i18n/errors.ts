@@ -156,6 +156,7 @@ const FAMILY_ACTION_KEYS: Record<string, MessageKey> = {
   not_owner: 'family.errors.notOwner',
   name_mismatch: 'family.errors.nameMismatch',
   invalid_name: 'family.errors.invalidName',
+  key_changed: 'family.errors.keyChanged',
 }
 
 function lookupKey(table: Record<string, MessageKey>, code: string): MessageKey | null {

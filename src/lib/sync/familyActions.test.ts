@@ -531,7 +531,7 @@ describe('approve, reject, remove', () => {
   it('approve wraps the current bundle for the requester and calls approve_member', async () => {
     const r = rig({ entry: {}, my: mySpace() })
 
-    await r.actions.approveMember(BOB)
+    await r.actions.approveMember(BOB, bobPair.publicKeyJwk)
 
     const [spaceId, userId, version, wrapped] = r.spaces.approveMember.mock.calls[0] as [string, string, number, WrappedSpaceKey]
     expect([spaceId, userId, version]).toEqual([SPACE, BOB, 1])
@@ -547,7 +547,7 @@ describe('approve, reject, remove', () => {
     const r = rig({ entry: {}, my: mySpace() })
     r.spaces.approveMember.mockRejectedValueOnce(new CloudError('wrong_key_version', 'MINIMA:wrong_key_version'))
 
-    await r.actions.approveMember(BOB)
+    await r.actions.approveMember(BOB, bobPair.publicKeyJwk)
 
     expect(r.spaces.approveMember).toHaveBeenCalledTimes(2)
     expect(r.spaces.getMySpace.mock.calls.length).toBeGreaterThanOrEqual(2)
@@ -557,8 +557,44 @@ describe('approve, reject, remove', () => {
     const r = rig({ entry: {}, my: mySpace() })
     r.spaces.approveMember.mockRejectedValue(new CloudError('wrong_key_version', 'x'))
 
-    expect(await cloudCodeOf(r.actions.approveMember(BOB))).toBe('wrong_key_version')
+    expect(await cloudCodeOf(r.actions.approveMember(BOB, bobPair.publicKeyJwk))).toBe('wrong_key_version')
     expect(r.spaces.approveMember).toHaveBeenCalledTimes(2)
+  })
+
+  it('a key swapped after the code was compared is refused, and the new request list is shown', async () => {
+    const attacker = await generateIdentityKeyPair()
+    const swapped = mySpace({ members: [member(ME, 'active', myPair, 'owner'), member(BOB, 'pending', attacker)] })
+    const r = rig({ entry: {}, my: swapped })
+
+    expect(await codeOf(r.actions.approveMember(BOB, bobPair.publicKeyJwk))).toBe('key_changed')
+
+    expect(r.spaces.approveMember).not.toHaveBeenCalled()
+    expect(r.local.updateSpaceEntry).not.toHaveBeenCalled()
+    expect(r.family.setSpace).toHaveBeenCalledWith(swapped)
+  })
+
+  it('a key swapped before the wrong_key_version retry is refused too', async () => {
+    const attacker = await generateIdentityKeyPair()
+    const r = rig({ entry: {}, my: mySpace() })
+    r.spaces.approveMember.mockImplementationOnce(() => {
+      r.my = mySpace({ members: [member(ME, 'active', myPair, 'owner'), member(BOB, 'pending', attacker)] })
+      return Promise.reject(new CloudError('wrong_key_version', 'x'))
+    })
+
+    expect(await codeOf(r.actions.approveMember(BOB, bobPair.publicKeyJwk))).toBe('key_changed')
+
+    expect(r.spaces.approveMember).toHaveBeenCalledTimes(1)
+    const wrapped = r.spaces.approveMember.mock.calls[0][3] as WrappedSpaceKey
+    await expect(unwrapSpaceKeyBundle(wrapped, attacker.privateKeyJwk)).rejects.toBeDefined()
+  })
+
+  it('the same key with its fields in another order is not a change', async () => {
+    const r = rig({ entry: {}, my: mySpace() })
+    const { kty, crv, x, y } = bobPair.publicKeyJwk
+
+    await r.actions.approveMember(BOB, { y, x, kty, crv })
+
+    expect(r.spaces.approveMember).toHaveBeenCalledTimes(1)
   })
 
   it('reject calls reject_member and refreshes the snapshot', async () => {
@@ -672,7 +708,7 @@ describe('rename, my name, overview', () => {
 describe('every action needs a signed-in user', () => {
   it.each([
     ['createInvite', (a: Rig['actions']) => a.createInvite()],
-    ['approveMember', (a: Rig['actions']) => a.approveMember(BOB)],
+    ['approveMember', (a: Rig['actions']) => a.approveMember(BOB, bobPair.publicKeyJwk)],
     ['removeMember', (a: Rig['actions']) => a.removeMember(BOB)],
     ['leaveFamily', (a: Rig['actions']) => a.leaveFamily()],
     ['deleteFamily', (a: Rig['actions']) => a.deleteFamily('Home')],

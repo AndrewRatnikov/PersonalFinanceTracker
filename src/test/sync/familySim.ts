@@ -123,7 +123,10 @@ export async function requestJoinOn(owner: SimDevice, joiner: SimDevice): Promis
 // The owner sees the request, approves it, and the joiner's next cycle joins.
 export async function approveOn(owner: SimDevice, joiner: SimDevice): Promise<void> {
   await cycle(owner)
-  await act(owner, () => familyActionsOf(owner).approveMember(userIdOf(joiner)))
+  const userId = userIdOf(joiner)
+  const request = familyOf(owner).getState().space?.members.find((m) => m.user_id === userId)
+  if (!request) throw new Error('The owner has no such join request')
+  await act(owner, () => familyActionsOf(owner).approveMember(userId, request.public_key))
   await cycle(joiner)
 }
 

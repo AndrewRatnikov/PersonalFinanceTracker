@@ -503,6 +503,8 @@ export type FamilyActionErrorCode =
   | 'not_owner'
   | 'name_mismatch'
   | 'invalid_name'
+  /** The server lists another public key than the one the owner compared. */
+  | 'key_changed'
 
 export interface FamilyActions {
   createFamily: (input: { name: string }) => Promise<CreateFamilyResult>
@@ -510,7 +512,12 @@ export interface FamilyActions {
   revokeInvite: (inviteId: string) => Promise<void>
   previewInvite: (invite: PendingInvite) => Promise<InviteInfo>
   requestJoin: (invite: PendingInvite, ownerEmail: string | null) => Promise<JoinRequestResult>
-  approveMember: (userId: string) => Promise<void>
+  /**
+   * `publicKey` is the key whose safety code the owner was shown. The Family
+   * key is wrapped for exactly that key; when the server lists another one,
+   * nothing is sent and the call rejects with 'key_changed'.
+   */
+  approveMember: (userId: string, publicKey: JsonWebKey) => Promise<void>
   rejectMember: (userId: string) => Promise<void>
   removeMember: (userId: string) => Promise<void>
   leaveFamily: () => Promise<void>

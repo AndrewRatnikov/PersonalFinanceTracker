@@ -3,30 +3,37 @@ import { useEffect, useState } from 'react'
 import type { FamilyMember } from '@/components/settings/FamilyMembersList'
 import { useT } from '@/i18n'
 import { formatFullDate, formatTime } from '@/i18n/format'
-import { safetyCode } from '@/lib/spaces/spaceCrypto'
+import { canonicalPublicJwk, safetyCode } from '@/lib/spaces/spaceCrypto'
 import { Button } from '@/components/ui/button'
 
 interface FamilyRequestsListProps {
   requests: Array<FamilyMember>
-  onApprove: (userId: string) => void | Promise<void>
+  /** Gets the public key whose safety code the row shows. */
+  onApprove: (userId: string, publicKey: JsonWebKey) => void | Promise<void>
   onReject: (userId: string) => void | Promise<void>
   busy?: boolean
 }
 
+interface ShownCode {
+  keyId: string
+  publicKey: JsonWebKey
+  code: string
+}
+
 // The safety code of the requester's public key, computed on this device so
-// the owner can compare it with what the requester sees.
-function useSafetyCode(publicKey: JsonWebKey): string | null {
-  const [code, setCode] = useState<string | null>(null)
-  const keyId = JSON.stringify(publicKey)
+// the owner can compare it with what the requester sees. It comes with the key
+// it was computed from, and is null until the current key's code is ready: a
+// code is never paired with another key.
+function useSafetyCode(publicKey: JsonWebKey, keyId: string): ShownCode | null {
+  const [shown, setShown] = useState<ShownCode | null>(null)
   useEffect(() => {
     let cancelled = false
-    setCode(null)
     safetyCode(publicKey).then(
-      (value) => {
-        if (!cancelled) setCode(value)
+      (code) => {
+        if (!cancelled) setShown({ keyId, publicKey, code })
       },
       () => {
-        if (!cancelled) setCode(null)
+        if (!cancelled) setShown(null)
       },
     )
     return () => {
@@ -34,7 +41,7 @@ function useSafetyCode(publicKey: JsonWebKey): string | null {
     }
     // keyId stands for the key's content.
   }, [keyId])
-  return code
+  return shown?.keyId === keyId ? shown : null
 }
 
 function RequestRow({
@@ -44,12 +51,15 @@ function RequestRow({
   busy,
 }: {
   request: FamilyMember
-  onApprove: (userId: string) => void | Promise<void>
+  onApprove: FamilyRequestsListProps['onApprove']
   onReject: (userId: string) => void | Promise<void>
   busy: boolean
 }) {
   const { t } = useT()
-  const code = useSafetyCode(request.public_key)
+  const keyId = canonicalPublicJwk(request.public_key)
+  // The key this row first showed: a later one needs a new comparison.
+  const [firstKeyId] = useState(keyId)
+  const shown = useSafetyCode(request.public_key, keyId)
   const email = request.email ?? request.user_id.slice(0, 8)
   const when = `${formatFullDate(request.requested_at)} ${formatTime(request.requested_at)}`
 
@@ -63,19 +73,30 @@ function RequestRow({
           {t('family.requests.asked', { when })}
         </span>
         <span data-testid="family-request-safety-code" className="font-mono text-sm">
-          {t('family.requests.safetyCode', { code: code ?? '…' })}
+          {t('family.requests.safetyCode', { code: shown?.code ?? '…' })}
         </span>
         <span data-testid="family-request-hint" className="text-xs text-muted-foreground">
           {t('family.requests.hint', { email })}
         </span>
+        {keyId !== firstKeyId && (
+          <span
+            data-testid="family-request-code-changed"
+            role="alert"
+            className="text-xs text-destructive"
+          >
+            {t('family.requests.codeChanged', { email })}
+          </span>
+        )}
       </div>
       <div className="flex gap-2">
         <Button
           type="button"
           size="sm"
           data-testid="family-request-approve-btn"
-          disabled={busy}
-          onClick={() => void onApprove(request.user_id)}
+          disabled={busy || shown === null}
+          onClick={() => {
+            if (shown) void onApprove(request.user_id, shown.publicKey)
+          }}
         >
           {t('family.requests.approve')}
         </Button>
