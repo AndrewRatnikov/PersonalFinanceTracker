@@ -1,6 +1,6 @@
 # Sync engine: pull then push, server-ordered cursors, server wins exact ties, linking flows
 
-- **Status:** Accepted
+- **Status:** Accepted; the skip-and-report rule (cycle, point 4) superseded by [2026-12-26](2026-12-26-unread-cloud-rows-noted-and-asked-for-again.md)
 - **Date:** 2026-10-24
 - **Source:** orchestrator run `run_20261024_210606` (encrypted sync end to end; the ADR title was requested in the task)
 - **Code:** `src/lib/sync/engine.ts`, `src/lib/sync/actions.ts`, `src/lib/sync/syncMeta.ts`, `src/lib/vault.ts`, `src/lib/localDb.ts`, `src/components/vault/SyncRestoreScreen.tsx`, `src/components/settings/SyncLinkDialog.tsx`

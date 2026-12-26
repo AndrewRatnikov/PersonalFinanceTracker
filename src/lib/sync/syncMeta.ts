@@ -1,6 +1,6 @@
 // The plaintext `meta:sync` record (docs/free-tier-spec.md §19):
 // `{ localRev, enabled, userId, vaultId, deviceId, pushedRev, pullCursor,
-// headerRev, lastSyncAt, lastError, headerPending? }`. localDb owns `localRev`
+// headerRev, lastSyncAt, lastError, headerPending?, unread? }`. localDb owns `localRev`
 // (every user write bumps it and keeps the other fields); only the sync engine
 // and the sync actions write the other fields, through this module, under the
 // same write lock as localDb. A missing or ill-typed field means "sync off".
@@ -8,6 +8,7 @@
 
 import { get, set } from 'idb-keyval'
 
+import { parseUnread } from './unread'
 import type { SyncFields, SyncLastError, SyncMeta } from './types'
 import { SYNC_META_KEY, getLocalStore } from '@/lib/localDb'
 import { withWriteLock } from '@/lib/writeLock'
@@ -23,6 +24,7 @@ export const SYNC_FIELD_NAMES: ReadonlyArray<keyof SyncFields> = [
   'lastSyncAt',
   'lastError',
   'headerPending',
+  'unread',
 ]
 
 function asObject(raw: unknown): Record<string, unknown> | null {
@@ -72,6 +74,8 @@ export function parseSyncMeta(raw: unknown): SyncMeta {
   const lastError = parseLastError(obj.lastError)
   if (lastError !== undefined) meta.lastError = lastError
   if (typeof obj.headerPending === 'boolean') meta.headerPending = obj.headerPending
+  const unread = parseUnread(obj.unread)
+  if (unread) meta.unread = unread
   return meta
 }
 

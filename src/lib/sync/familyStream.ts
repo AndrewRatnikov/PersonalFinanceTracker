@@ -18,7 +18,9 @@
 //      on failure: pushes wait), announce new join requests once;
 //   7. pull from pullCursor with the keys of each row's key version (one
 //      refresh per cycle for an unknown version; rows still missing a key are
-//      skipped and the cursor stops before the first of them); records other
+//      skipped and the cursor stops before the first of them; rows that don't
+//      decrypt or are rejected are noted in meta.unread and asked for again
+//      once per unlock and on "Sync now", see ./unread.ts); records other
 //      members created are counted into one `new-entries` event, never when
 //      the pull started at cursor 0;
 //   8. push the changes (the full snapshot after a rotation) at the current
@@ -27,6 +29,7 @@
 // run() never rejects. Never logs records, keys or ciphertext.
 
 import { SYNC_PULL_LIMIT, TOMBSTONE_RETENTION_MS, planPushBatches } from './engine'
+import { NO_UNREAD, noteRows, retryUnread, unreadCount } from './unread'
 import type { MySpace, SpaceRecordRow } from '@/lib/cloud/spacesApi'
 import type {
   CloudErrorCode,
@@ -36,6 +39,7 @@ import type {
 import type { AppliedIncomingRecord, ApplyIncomingOptions } from '@/lib/localDb'
 import type { SpaceKeyEntry } from '@/lib/spaces/types'
 import type { SyncRecord } from '@/lib/syncRecords'
+import type { UnreadRows } from './unread'
 import type {
   FamilyCryptoPort,
   FamilyCycleResult,
@@ -44,6 +48,7 @@ import type {
   FamilyStream,
   FamilyStreamDeps,
   FamilyStreamEvent,
+  FamilySyncFields,
   FamilySyncMeta,
   FamilySyncState,
   FamilySyncStatus,
@@ -208,6 +213,8 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
   let state: FamilySyncState = INITIAL_FAMILY_STATE
   const subscribers = new Set<() => void>()
   const eventListeners = new Set<(event: FamilyStreamEvent) => void>()
+  // True until the unread rows have been asked for again.
+  let unreadDue = true
 
   function emit(event: FamilyStreamEvent): void {
     for (const listener of Array.from(eventListeners)) {
@@ -260,6 +267,7 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
     let spaceId: string | null = null
     let meta: FamilySyncMeta = { localRev: 0 }
     const before = state.status
+    if (ctx.retryUnread) unreadDue = true
 
     // Unwraps and adopts every version in my_keys the entry does not hold.
     // A version that does not open is skipped (its rows count as missingKey).
@@ -304,32 +312,31 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
     }
 
     // Applies records; a batch rejected as invalid is retried one by one and
-    // the rejected records are skipped. A DecryptError (local data) propagates.
+    // the rejected records are returned. A DecryptError (local data) propagates.
     const apply = async (
       records: Array<SyncRecord>,
       options: ApplyIncomingOptions,
-    ): Promise<number> => {
-      if (spaceId === null) return 0
+    ): Promise<{ applied: number; rejected: Array<SyncRecord> }> => {
+      if (spaceId === null) return { applied: 0, rejected: [] }
       const id = spaceId
       try {
-        return (await local.applyIncomingRecords(id, records, options)).applied
+        const { applied } = await local.applyIncomingRecords(id, records, options)
+        return { applied, rejected: [] }
       } catch (err) {
         if (isDecryptError(err)) throw err
         if (!local.isUnlocked()) throw err
-        if (records.length === 1) {
-          result.skipped++
-          return 0
-        }
+        if (records.length === 1) return { applied: 0, rejected: records }
         let applied = 0
+        const rejected: Array<SyncRecord> = []
         for (const record of records) {
           try {
             applied += (await local.applyIncomingRecords(id, [record], options)).applied
           } catch (inner) {
             if (isDecryptError(inner)) throw inner
-            result.skipped++
+            rejected.push(record)
           }
         }
-        return applied
+        return { applied, rejected }
       }
     }
 
@@ -615,6 +622,43 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
         }
       }
 
+      // Decrypts and applies rows. `skipped` has the record_key of every row
+      // that could not be decrypted or was rejected, `missing` of every row
+      // whose key version this device does not hold.
+      const readRows = async (
+        rows: Array<SpaceRecordRow>,
+        options: ApplyIncomingOptions,
+      ): Promise<{ records: Array<SyncRecord>; skipped: Set<string>; missing: Set<string> }> => {
+        const skipped = new Set<string>()
+        const missing = new Set<string>()
+        const keyOf = new Map<SyncRecord, string>()
+        for (const row of rows) {
+          let keys = await keysFor(row.key_version)
+          if (!keys) {
+            await refreshForKey()
+            keys = await keysFor(row.key_version)
+          }
+          if (!keys) {
+            missing.add(row.record_key)
+            continue
+          }
+          try {
+            keyOf.set(await familyCrypto.decrypt(keys, row), row.record_key)
+          } catch {
+            skipped.add(row.record_key)
+          }
+        }
+        const records = Array.from(keyOf.keys())
+        if (records.length > 0) {
+          const { applied, rejected } = await apply(records, options)
+          result.applied += applied
+          for (const record of rejected) skipped.add(keyOf.get(record) as string)
+        }
+        result.missingKey += missing.size
+        result.skipped += skipped.size
+        return { records, skipped, missing }
+      }
+
       // 7. Pull.
       let cursor = meta.pullCursor ?? 0
       let savedCursor = cursor
@@ -638,31 +682,8 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
           }
         }
       }
-      for (;;) {
-        ctx.checkpoint()
-        const page = await spaces.pullSpaceRecords(spaceId, ctx.deviceId, cursor, SYNC_PULL_LIMIT)
-        result.pulled += page.records.length
-        const decrypted: Array<SyncRecord> = []
-        for (const row of page.records) {
-          let keys = await keysFor(row.key_version)
-          if (!keys) {
-            await refreshForKey()
-            keys = await keysFor(row.key_version)
-          }
-          if (!keys) {
-            result.missingKey++
-            missingSeen = true
-            continue
-          }
-          try {
-            decrypted.push(await familyCrypto.decrypt(keys, row))
-          } catch {
-            result.skipped++
-          }
-          if (!missingSeen) savedCursor = row.seq
-        }
-        if (decrypted.length > 0) result.applied += await apply(decrypted, { onApplied })
-        for (const record of decrypted) {
+      const noteRecurring = (records: Array<SyncRecord>): void => {
+        for (const record of records) {
           const recurringId = record.data.recurringId
           if (
             (record.type === 'expense' || record.type === 'income') &&
@@ -672,10 +693,54 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
             recurringIds.add(recurringId)
           }
         }
+      }
+      // A pull from the start sees every row again.
+      let savedUnread: UnreadRows = meta.unread ?? NO_UNREAD
+      let unread = pullStart > 0 ? savedUnread : NO_UNREAD
+      const unreadPatch = (): Partial<FamilySyncFields> => {
+        if (unread === savedUnread) return {}
+        savedUnread = unread
+        return { unread: unreadCount(unread) > 0 ? unread : undefined }
+      }
+      if (unreadDue && unreadCount(unread) > 0) {
+        const id = spaceId
+        unread = await retryUnread({
+          unread,
+          limit: SYNC_PULL_LIMIT,
+          pull: (since, limit) => {
+            ctx.checkpoint()
+            return spaces.pullSpaceRecords(id, ctx.deviceId, since, limit)
+          },
+          read: async (rows) => {
+            const { records, skipped, missing } = await readRows(rows, { onApplied })
+            noteRecurring(records)
+            return new Set([...skipped, ...missing])
+          },
+        })
+        if (unread !== savedUnread) meta = await ports.meta.update(spaceId, unreadPatch())
+      }
+      unreadDue = false
+      for (;;) {
+        ctx.checkpoint()
+        const page = await spaces.pullSpaceRecords(spaceId, ctx.deviceId, cursor, SYNC_PULL_LIMIT)
+        result.pulled += page.records.length
+        const { records, skipped, missing } = await readRows(page.records, { onApplied })
+        noteRecurring(records)
+        for (const row of page.records) {
+          if (missing.has(row.record_key)) missingSeen = true
+          if (!missingSeen) savedCursor = row.seq
+        }
+        // Rows without a key keep the cursor back instead of being noted.
+        unread = noteRows(
+          unread,
+          page.records.filter((row) => !missing.has(row.record_key)),
+          skipped,
+        )
         const last = page.records.at(-1)
         if (last) cursor = last.seq
-        if (savedCursor !== (meta.pullCursor ?? 0)) {
-          meta = await ports.meta.update(spaceId, { pullCursor: savedCursor })
+        if (savedCursor !== (meta.pullCursor ?? 0) || unread !== savedUnread) {
+          // One write: the cursor never passes a row that is not noted.
+          meta = await ports.meta.update(spaceId, { pullCursor: savedCursor, ...unreadPatch() })
         }
         patchState({ progress: { phase: 'pull', done: result.pulled, total: pullTotal } })
         await clock.yieldToUi()
@@ -770,29 +835,18 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
           }
           result.pushed += batch.length
           if (reencrypt) result.reencrypted += batch.length
-          const stale: Array<SyncRecord> = []
+          const currents: Array<SpaceRecordRow> = []
           for (const item of response.results) {
             if (item.status !== 'stale') continue
             result.stale++
-            const current: SpaceRecordRow = item.current
-            let staleKeys = await keysFor(current.key_version)
-            if (!staleKeys) {
-              await refreshForKey()
-              staleKeys = await keysFor(current.key_version)
-            }
-            if (!staleKeys) {
-              result.missingKey++
-              continue
-            }
-            try {
-              stale.push(await familyCrypto.decrypt(staleKeys, current))
-            } catch {
-              result.skipped++
-            }
+            currents.push(item.current)
           }
-          if (stale.length > 0) {
-            result.applied += await apply(stale, { preferIncomingOnTie: true })
-          }
+          const { skipped, missing } = await readRows(currents, { preferIncomingOnTie: true })
+          unread = noteRows(
+            unread,
+            currents.filter((row) => !missing.has(row.record_key)),
+            skipped,
+          )
           done += batch.length
           patchState({ progress: { phase, done, total } })
           await clock.yieldToUi()
@@ -816,11 +870,16 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
       const lastError =
         result.missingKey > 0
           ? { code: 'missing-key', count: result.missingKey, at }
-          : result.skipped > 0
-            ? { code: 'undecryptable', count: result.skipped, at }
+          : unreadCount(unread) > 0
+            ? { code: 'undecryptable', count: unreadCount(unread), at }
             : null
       const finalStatus: FamilySyncStatus = rotationPending ? 'rotation-pending' : 'synced'
-      meta = await ports.meta.update(spaceId, { lastSyncAt: at, lastError, state: finalStatus })
+      meta = await ports.meta.update(spaceId, {
+        lastSyncAt: at,
+        lastError,
+        state: finalStatus,
+        ...unreadPatch(),
+      })
       setState({
         ...state,
         status: finalStatus,

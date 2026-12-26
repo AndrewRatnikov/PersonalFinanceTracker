@@ -829,6 +829,167 @@ describe('bad rows and bad data', () => {
   })
 })
 
+describe('rows that could not be read are asked for again', () => {
+  // The cloud as the server keeps it: one row per key, asked with (since, limit).
+  function serve(h: Harness, rows: Array<CloudRecordRow>): void {
+    h.api.pullRecords.mockImplementation(
+      (_d: string, _v: string, since: number, limit: number) => {
+        const found = rows.filter((x) => x.seq > since).sort((a, b) => a.seq - b.seq)
+        return Promise.resolve(page(found.slice(0, limit), found.length > limit))
+      },
+    )
+  }
+  const newer = (seq: number) => ({ ...row(record('new'), seq), ciphertext: 'NEWER' })
+  // The app version that can read 'NEWER' rows.
+  function updateApp(): void {
+    vi.mocked(fakeCrypto.decrypt).mockImplementation((_keys, r) =>
+      Promise.resolve(
+        r.ciphertext === 'NEWER' ? record('new') : (JSON.parse(r.ciphertext) as SyncRecord),
+      ),
+    )
+  }
+  const sinceOf = (h: Harness) => h.api.pullRecords.mock.calls.map((c) => c[2] as number)
+  const appliedIds = (h: Harness) =>
+    h.local.applyIncomingRecords.mock.calls.flatMap((c) => (c[0] as Array<SyncRecord>).map((x) => x.id))
+
+  it('a row an old version skipped arrives after the app update, and the warning goes', async () => {
+    const h = createHarness()
+    const rows = [row(record('a'), 11), newer(12), row(record('c'), 13)]
+    serve(h, rows)
+    await h.engine.runCycle()
+    expect(h.metaValue()).toMatchObject({ pullCursor: 13, unread: { 'key-expense-new': 12 } })
+    expect(appliedIds(h)).toEqual(['a', 'c'])
+
+    // The updated app is a new page load: a new engine over the same meta.
+    updateApp()
+    const h2 = createHarness({ meta: h.metaValue() })
+    serve(h2, rows)
+    const result = await h2.engine.runCycle({ reason: 'unlock' })
+
+    expect(appliedIds(h2)).toEqual(['new'])
+    expect(result).toMatchObject({ applied: 1, skipped: 0, status: 'synced' })
+    expect(h2.metaValue().unread).toBeUndefined()
+    expect(h2.metaValue().lastError).toBeNull()
+    expect(h2.metaValue().pullCursor).toBe(13)
+  })
+
+  it('keeps the warning on later cycles without asking again', async () => {
+    const h = createHarness()
+    serve(h, [row(record('a'), 11), row('BAD', 12)])
+    await h.engine.runCycle()
+    h.api.pullRecords.mockClear()
+
+    await h.engine.runCycle({ reason: 'interval' })
+    await h.engine.runCycle({ reason: 'interval' })
+
+    expect(sinceOf(h)).toEqual([12, 12])
+    expect(h.metaValue().lastError).toMatchObject({ code: 'undecryptable', count: 1 })
+    expect(h.engine.getState().lastError).toMatchObject({ code: 'undecryptable', count: 1 })
+    expect(h.engine.getState().status).toBe('synced')
+  })
+
+  it('asks once per unlock and on "Sync now", with one small request', async () => {
+    const h = createHarness()
+    serve(h, [row(record('a'), 11), row('BAD', 12), row(record('c'), 13)])
+    await h.engine.runCycle()
+    h.api.pullRecords.mockClear()
+
+    await h.engine.runCycle({ reason: 'manual' })
+    expect(h.api.pullRecords.mock.calls.map((c) => [c[2], c[3]])).toEqual([
+      [11, 1],
+      [13, SYNC_PULL_LIMIT],
+    ])
+    expect(h.metaValue().lastError).toMatchObject({ count: 1 })
+
+    h.api.pullRecords.mockClear()
+    h.engine.start()
+    await flush()
+    expect(sinceOf(h)).toEqual([11, 13])
+    await h.engine.runCycle({ reason: 'interval' })
+    expect(sinceOf(h)).toEqual([11, 13, 13])
+    h.engine.stop()
+
+    h.engine.start()
+    await flush()
+    expect(sinceOf(h)).toEqual([11, 13, 13, 11, 13])
+    h.engine.stop()
+  })
+
+  it('a retry that fails is still due on the next cycle', async () => {
+    const h = createHarness({ meta: { pullCursor: 13, unread: { 'key-expense-new': 12 } } })
+    updateApp()
+    h.api.pullRecords.mockRejectedValueOnce(new CloudError('network', 'down'))
+    const failed = await h.engine.runCycle()
+    expect(failed.status).toBe('error')
+    expect(h.metaValue().unread).toEqual({ 'key-expense-new': 12 })
+
+    serve(h, [newer(12)])
+    await h.engine.runCycle({ reason: 'retry' })
+
+    expect(appliedIds(h)).toEqual(['new'])
+    expect(h.metaValue().unread).toBeUndefined()
+  })
+
+  it('a newer readable version of the record clears it in the normal pull', async () => {
+    const h = createHarness()
+    serve(h, [newer(12)])
+    await h.engine.runCycle()
+    expect(h.metaValue().lastError).toMatchObject({ count: 1 })
+
+    serve(h, [row(record('new'), 20)])
+    await h.engine.runCycle({ reason: 'interval' })
+
+    expect(appliedIds(h)).toEqual(['new'])
+    expect(h.metaValue().unread).toBeUndefined()
+    expect(h.metaValue().lastError).toBeNull()
+  })
+
+  it('notes a record that applyIncomingRecords rejects, and saves it with the cursor in one write', async () => {
+    const h = createHarness()
+    serve(h, [row(record('a'), 11), row(record('odd'), 12)])
+    h.local.applyIncomingRecords.mockImplementation((recs: Array<SyncRecord>) =>
+      recs.some((x) => x.id === 'odd')
+        ? Promise.reject(new Error('applyIncomingRecords: invalid record 0'))
+        : Promise.resolve({ applied: recs.length, kept: 0, conflicts: 0 }),
+    )
+    await h.engine.runCycle()
+
+    expect(h.meta.update).toHaveBeenCalledWith({ pullCursor: 12, unread: { 'key-expense-odd': 12 } })
+  })
+
+  it('without unread rows a cycle makes the same calls and writes as before', async () => {
+    const h = createHarness()
+    serve(h, [row(record('a'), 11)])
+    await h.engine.runCycle({ reason: 'manual' })
+
+    expect(h.api.pullRecords).toHaveBeenCalledTimes(1)
+    expect(h.meta.update.mock.calls.some((c) => 'unread' in (c[0] as object))).toBe(false)
+  })
+
+  it('a pull from the start ignores the list of an earlier link', async () => {
+    const h = createHarness({ meta: { pullCursor: 0, unread: { 'key-of-another-vault': 7 } } })
+    serve(h, [row(record('a'), 11)])
+    await h.engine.runCycle({ reason: 'turn-on' })
+
+    expect(sinceOf(h)).toEqual([0])
+    expect(h.metaValue().unread).toBeUndefined()
+    expect(h.metaValue().lastError).toBeNull()
+  })
+
+  it('an unreadable server copy in a stale answer keeps the warning too', async () => {
+    const h = createHarness()
+    h.local.listChangedRecords.mockResolvedValue({ maxRev: 9, records: [record('new')] })
+    h.api.pushRecords.mockResolvedValue({
+      results: [{ record_key: 'key-expense-new', status: 'stale', current: { ...newer(30), ciphertext: 'BAD' } }],
+      last_seq: 30,
+    })
+    await h.engine.runCycle()
+
+    expect(h.metaValue().unread).toEqual({ 'key-expense-new': 30 })
+    expect(h.metaValue().lastError).toMatchObject({ code: 'undecryptable', count: 1 })
+  })
+})
+
 describe('recurring duplicates', () => {
   it('dedupes once per cycle for the recurring ids of pulled entries', async () => {
     const h = createHarness()

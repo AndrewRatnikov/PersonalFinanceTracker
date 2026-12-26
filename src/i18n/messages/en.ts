@@ -937,8 +937,8 @@ export const en = {
       download: '{done} records downloaded',
     },
     skipped: {
-      one: "{count} record couldn't be decrypted and was skipped",
-      other: "{count} records couldn't be decrypted and were skipped",
+      one: "{count} record couldn't be read on this device yet. The app tries again after each unlock and when you press Sync now.",
+      other: "{count} records couldn't be read on this device yet. The app tries again after each unlock and when you press Sync now.",
     },
     usage: {
       records: '{used} of {limit} records',

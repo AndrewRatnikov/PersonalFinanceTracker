@@ -263,12 +263,93 @@ describe('an undecryptable row is skipped, counted and reported', () => {
     )
     expect(meta.pullCursor).toBe(Number(maxSeq[0].m))
 
-    // The next cycle does not read the bad rows again and the report clears.
-    const next = await b.actions.syncNow()
+    // Later cycles don't ask for the bad rows again, and the report stays.
+    const next = await b.engine.runCycle({ reason: 'interval' })
     expect(next.skipped).toBe(0)
-    expect((await b.syncMeta.readSyncMeta()).lastError).toBeNull()
+    expect(await b.syncMeta.readSyncMeta()).toMatchObject({
+      pullCursor: meta.pullCursor,
+      lastError: { code: 'undecryptable', count: 2 },
+    })
+    // "Sync now" asks once more; they are still unreadable.
+    expect((await b.actions.syncNow()).skipped).toBe(2)
+    expect((await b.syncMeta.readSyncMeta()).lastError).toMatchObject({ count: 2 })
     a.dispose()
     b.dispose()
+  })
+
+  it('a push never replaces a cloud copy this device could not read, unless it is edited here later', async () => {
+    const userId = await ctx.createUser()
+    const rpc = ctx.rpcAs(userId)
+    const a = await newDevice('A', userId)
+    await a.createAndUnlockVault(PW)
+    const category = await a.localDb.addCategory({ name: 'Food' })
+    const entry = await a.localDb.addExpense({
+      amount: 10,
+      currency: 'UAH',
+      categoryId: category.id,
+      description: 'known version',
+      createdAt: '2026-10-01T09:00:00.000Z',
+    })
+    await a.actions.turnOn()
+
+    // A newer app on another device wrote a version this one rejects.
+    const header = await a.vault.getVaultHeader()
+    const keys = await a.vault.getSyncKeys()
+    const other = crypto.randomUUID()
+    await rpc('register_device', { p_device_id: other, p_label: 'Newer app' })
+    const push = async (updatedAt: string, data: Record<string, unknown>) => {
+      const wire = await encryptSyncRecord(keys, {
+        type: 'expense',
+        id: entry.id,
+        updatedAt,
+        data: { id: entry.id, currency: 'UAH', categoryId: category.id, ...data },
+      })
+      const res = await rpc('push_records', { p_device_id: other, p_vault_id: header.vaultId, p_records: [wire] })
+      expect(res.error).toBeNull()
+      return wire
+    }
+    const unreadable = await push('2026-10-24T10:00:00.000Z', { amount: 20, createdAt: 'a new format' })
+    const cloudCopy = async () =>
+      (
+        await ctx.admin<{ ciphertext: string }>(
+          'select ciphertext from public.sync_records where user_id = $1 and record_key = $2',
+          [userId, unreadable.record_key],
+        )
+      )[0].ciphertext
+
+    await a.engine.runCycle({ reason: 'interval' })
+    expect((await a.localDb.getAllExpenses())[0].amount).toBe(10)
+    expect((await a.syncMeta.readSyncMeta()).unread).toEqual({ [unreadable.record_key]: expect.any(Number) })
+
+    // Even the full snapshot, which holds the older copy, leaves it alone.
+    await a.syncMeta.updateSyncMeta({ pushedRev: -1 })
+    const full = await a.engine.runCycle({ reason: 'interval' })
+    expect(full.pushed).toBeGreaterThan(0)
+    expect(await cloudCopy()).toBe(unreadable.ciphertext)
+    expect((await a.syncMeta.readSyncMeta()).lastError).toMatchObject({ code: 'undecryptable', count: 1 })
+
+    // A version this device can read arrives by itself and ends the warning.
+    await push('2026-10-24T11:00:00.000Z', { amount: 30, createdAt: '2026-10-01T09:00:00.000Z' })
+    await a.engine.runCycle({ reason: 'interval' })
+    expect((await a.localDb.getAllExpenses())[0].amount).toBe(30)
+    const meta = await a.syncMeta.readSyncMeta()
+    expect(meta.unread).toBeUndefined()
+    expect(meta.lastError).toBeNull()
+
+    // An edit made here later than the unread version wins, as for any record.
+    await push('2026-10-24T12:00:00.000Z', { amount: 40, createdAt: 'a new format' })
+    await a.engine.runCycle({ reason: 'interval' })
+    vi.setSystemTime(new Date('2026-10-24T13:00:00.000Z'))
+    await a.localDb.updateExpense(entry.id, entry.createdAt, {
+      amount: 50,
+      currency: 'UAH',
+      categoryId: category.id,
+    })
+    await a.engine.runCycle({ reason: 'interval' })
+    await a.engine.runCycle({ reason: 'interval' })
+    expect((await a.localDb.getAllExpenses())[0].amount).toBe(50)
+    expect((await a.syncMeta.readSyncMeta()).lastError).toBeNull()
+    a.dispose()
   })
 
   it('one good row among many bad ones still arrives', async () => {

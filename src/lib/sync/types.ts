@@ -29,6 +29,7 @@ import type {
   SpaceRole,
 } from '@/lib/spaces/types'
 import type { SyncRecord } from '@/lib/syncRecords'
+import type { UnreadRows } from './unread'
 import type {
   CloudVaultSecret,
   HeaderAdoption,
@@ -62,6 +63,8 @@ export interface SyncFields {
   lastError: SyncLastError | null
   /** A local header change still has to be pushed. */
   headerPending?: boolean
+  /** Rows behind pullCursor this device could not read yet; absent = none. */
+  unread?: UnreadRows
 }
 
 export interface SyncMeta extends Partial<SyncFields> {
@@ -352,6 +355,8 @@ export interface FamilySyncMeta {
   reencryptPending?: boolean
   /** Join requests already announced on this device. */
   notifiedRequests?: Array<string>
+  /** Rows behind pullCursor this device could not read yet; absent = none. */
+  unread?: UnreadRows
 }
 
 export type FamilySyncFields = Omit<FamilySyncMeta, 'localRev'>
@@ -445,6 +450,8 @@ export interface FamilyRunContext {
   status: SyncStatus
   /** Throws to end the cycle (vault locked, engine stopped). */
   checkpoint: () => void
+  /** Ask again for the rows this device could not read (after an unlock, "Sync now"). */
+  retryUnread?: boolean
 }
 
 export interface FamilyStreamDeps {

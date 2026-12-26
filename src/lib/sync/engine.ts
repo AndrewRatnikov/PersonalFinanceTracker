@@ -14,13 +14,16 @@
 //   3. the header: push a pending local change with the expected rev (one
 //      retry after a header_conflict, only when the cloud header wraps the same
 //      DEK), else adopt a newer cloud header that wraps the same DEK;
-//   4. pull every page from pullCursor (undecryptable rows are skipped and
-//      counted; the cursor is saved per page; re-applying a page is harmless);
+//   4. pull every page from pullCursor (rows that can't be decrypted or are
+//      rejected are skipped and noted in meta.unread; the cursor is saved per
+//      page; re-applying a page is harmless); first, once per unlock and on
+//      "Sync now", ask again for the rows in meta.unread (./unread.ts);
 //   5. reduce legacy duplicate occurrences of the pulled recurring items once;
 //   6. push listChangedRecords(pushedRev) in batches (≤ 500 records, ≤ 1 MB);
 //      'stale' answers are applied with preferIncomingOnTie (the server copy
 //      wins an exact tie); pushedRev = snapshot.maxRev only after every batch;
-//   7. compact tombstones that are pushed and older than 90 days; lastSyncAt.
+//   7. compact tombstones that are pushed and older than 90 days; lastSyncAt;
+//      lastError stays 'undecryptable' while any row is unread.
 // Locking the vault or stop() ends a cycle at its next checkpoint (after the
 // current request). Never logs records, keys, headers or ciphertext.
 //
@@ -29,14 +32,17 @@
 // it the engine behaves exactly as before.
 
 import { isSyncOn } from './syncMeta'
+import { NO_UNREAD, noteRows, retryUnread, unreadCount } from './unread'
 import type {
   CloudErrorCode,
+  CloudRecordRow,
   EncryptedSyncRecord,
   SyncKeys,
   SyncStatus,
 } from '@/lib/cloud/types'
 import type { ApplyIncomingOptions } from '@/lib/localDb'
 import type { SyncRecord } from '@/lib/syncRecords'
+import type { UnreadRows } from './unread'
 import type {
   SyncClock,
   SyncCryptoPort,
@@ -301,6 +307,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   let debounceTimer: unknown = null
   let intervalTimer: unknown = null
   let removers: Array<() => void> = []
+  // Unread rows are asked for again once per page load, after every start()
+  // (unlock) and on "Sync now"; true until that has been done.
+  let unreadDue = true
+  let familyUnreadDue = true
 
   // ── State store ────────────────────────────────────────────────────────────
 
@@ -423,6 +433,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     ) {
       return result
     }
+    const retryFamilyUnread = familyUnreadDue
+    familyUnreadDue = false
     const familyResult = await family.run({
       userId: outcome.userId,
       deviceId: outcome.deviceId,
@@ -430,6 +442,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       checkpoint: () => {
         if (gen !== generation || !ports.local.isUnlocked()) throw new CycleHalted()
       },
+      retryUnread: retryFamilyUnread,
     })
     if (familyResult.retry && started && retryTimer === null) scheduleRetry()
     return { ...result, family: familyResult }
@@ -445,51 +458,60 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     }
 
     // Applies records; a batch rejected as invalid is retried one by one and
-    // the rejected records are skipped. A DecryptError (local data) propagates.
+    // the rejected records are returned. A DecryptError (local data) propagates.
     const apply = async (
       records: Array<SyncRecord>,
       options?: ApplyIncomingOptions,
-    ): Promise<number> => {
+    ): Promise<{ applied: number; rejected: Array<SyncRecord> }> => {
       const call = (list: Array<SyncRecord>) =>
         options
           ? ports.local.applyIncomingRecords(list, options)
           : ports.local.applyIncomingRecords(list)
       try {
-        return (await call(records)).applied
+        return { applied: (await call(records)).applied, rejected: [] }
       } catch (err) {
         if (isDecryptError(err)) throw err
         // Locked meanwhile: stop before the cursor moves past these rows.
         if (!ports.local.isUnlocked()) throw new CycleHalted()
-        if (records.length === 1) {
-          result.skipped++
-          return 0
-        }
+        if (records.length === 1) return { applied: 0, rejected: records }
         let applied = 0
+        const rejected: Array<SyncRecord> = []
         for (const record of records) {
           try {
             applied += (await call([record])).applied
           } catch (inner) {
             if (isDecryptError(inner)) throw inner
-            result.skipped++
+            rejected.push(record)
           }
         }
-        return applied
+        return { applied, rejected }
       }
     }
 
-    const decryptAll = async (
+    // Decrypts and applies rows. `skipped` has the record_key of every row
+    // that could not be decrypted or was rejected.
+    const readRows = async (
       keys: SyncKeys,
       rows: Array<Pick<EncryptedSyncRecord, 'record_key' | 'ciphertext' | 'iv' | 'enc_v'>>,
-    ): Promise<Array<SyncRecord>> => {
-      const out: Array<SyncRecord> = []
+      options?: ApplyIncomingOptions,
+    ): Promise<{ records: Array<SyncRecord>; skipped: Set<string> }> => {
+      const skipped = new Set<string>()
+      const keyOf = new Map<SyncRecord, string>()
       for (const row of rows) {
         try {
-          out.push(await syncCrypto.decrypt(keys, row))
+          keyOf.set(await syncCrypto.decrypt(keys, row), row.record_key)
         } catch {
-          result.skipped++
+          skipped.add(row.record_key)
         }
       }
-      return out
+      const records = Array.from(keyOf.keys())
+      if (records.length > 0) {
+        const { applied, rejected } = await apply(records, options)
+        result.applied += applied
+        for (const record of rejected) skipped.add(keyOf.get(record) as string)
+      }
+      result.skipped += skipped.size
+      return { records, skipped }
     }
 
     const before = state.status
@@ -577,13 +599,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       let cursor = on.pullCursor
       const pullTotal = Math.max(0, cloudVault.last_seq - on.pullCursor)
       const recurringIds = new Set<string>()
-      for (;;) {
-        checkpoint()
-        const page = await api.pullRecords(deviceId, vaultId, cursor, SYNC_PULL_LIMIT)
-        result.pulled += page.records.length
-        const decrypted = await decryptAll(keys, page.records)
-        if (decrypted.length > 0) result.applied += await apply(decrypted)
-        for (const record of decrypted) {
+      const noteRecurring = (records: Array<SyncRecord>): void => {
+        for (const record of records) {
           const recurringId = record.data.recurringId
           if (
             (record.type === 'expense' || record.type === 'income') &&
@@ -593,10 +610,45 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
             recurringIds.add(recurringId)
           }
         }
+      }
+      // A pull from the start sees every row again (also after a new link, when
+      // the stored list belongs to other rows).
+      let savedUnread: UnreadRows = on.unread ?? NO_UNREAD
+      let unread = on.pullCursor > 0 ? savedUnread : NO_UNREAD
+      const unreadPatch = (): Partial<SyncFields> => {
+        if (unread === savedUnread) return {}
+        savedUnread = unread
+        return { unread: unreadCount(unread) > 0 ? unread : undefined }
+      }
+      if (unreadDue && unreadCount(unread) > 0) {
+        unread = await retryUnread({
+          unread,
+          limit: SYNC_PULL_LIMIT,
+          pull: (since, limit) => {
+            checkpoint()
+            return api.pullRecords(deviceId, vaultId, since, limit)
+          },
+          read: async (rows) => {
+            const { records, skipped } = await readRows(keys, rows)
+            noteRecurring(records)
+            return skipped
+          },
+        })
+        if (unread !== savedUnread) meta = await ports.meta.update(unreadPatch())
+      }
+      unreadDue = false
+      for (;;) {
+        checkpoint()
+        const page = await api.pullRecords(deviceId, vaultId, cursor, SYNC_PULL_LIMIT)
+        result.pulled += page.records.length
+        const { records, skipped } = await readRows(keys, page.records)
+        noteRecurring(records)
+        unread = noteRows(unread, page.records, skipped)
         const last = page.records.at(-1)
         if (last) {
           cursor = last.seq
-          meta = await ports.meta.update({ pullCursor: cursor })
+          // One write: the cursor never passes a row that is not noted.
+          meta = await ports.meta.update({ pullCursor: cursor, ...unreadPatch() })
         }
         setStatus('syncing', meta, {
           progress: { phase: 'pull', done: result.pulled, total: pullTotal },
@@ -629,17 +681,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
         checkpoint()
         const response = await api.pushRecords(deviceId, vaultId, batch)
         result.pushed += batch.length
-        const currents: Array<EncryptedSyncRecord> = []
+        const currents: Array<CloudRecordRow> = []
         for (const item of response.results) {
           if (item.status === 'stale') {
             result.stale++
             currents.push(item.current)
           }
         }
-        const decrypted = await decryptAll(keys, currents)
-        if (decrypted.length > 0) {
-          result.applied += await apply(decrypted, { preferIncomingOnTie: true })
-        }
+        const { skipped } = await readRows(keys, currents, { preferIncomingOnTie: true })
+        unread = noteRows(unread, currents, skipped)
         done += batch.length
         setStatus('syncing', meta, { progress: { phase: 'push', done, total } })
         await clock.yieldToUi()
@@ -657,7 +707,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       meta = await ports.meta.update({
         lastSyncAt: at,
         lastError:
-          result.skipped > 0 ? { code: 'undecryptable', count: result.skipped, at } : null,
+          unreadCount(unread) > 0
+            ? { code: 'undecryptable', count: unreadCount(unread), at }
+            : null,
+        ...unreadPatch(),
       })
       attempt = 0
       clearRetry()
@@ -724,6 +777,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     options: { reason?: SyncTrigger } = {},
   ): Promise<SyncCycleResult> {
     const reason = options.reason
+    if (reason === 'manual') {
+      unreadDue = true
+      familyUnreadDue = true
+    }
     if (running) {
       // A turn-on, restore or Family action must run its own cycle: wait for this one.
       if (reason === 'turn-on' || reason === 'restore' || reason === 'family') {
@@ -797,6 +854,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     start() {
       if (started) return
       started = true
+      unreadDue = true
+      familyUnreadDue = true
       generation++
       const family = deps.family
       removers = [

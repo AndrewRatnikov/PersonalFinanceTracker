@@ -311,8 +311,8 @@ function setup(options: { entry?: Partial<SpaceKeyEntry> | null; my?: MySpace | 
   return world
 }
 
-function run(world: World, space: SyncStatus['space'] = world.my ? { space_id: SPACE, role: world.my.role, status: world.my.status, paused: world.my.paused } : null) {
-  return world.stream.run({ userId: OWNER, deviceId: DEVICE, status: syncStatus(space), checkpoint: vi.fn() })
+function run(world: World, space: SyncStatus['space'] = world.my ? { space_id: SPACE, role: world.my.role, status: world.my.status, paused: world.my.paused } : null, retryUnread = false) {
+  return world.stream.run({ userId: OWNER, deviceId: DEVICE, status: syncStatus(space), checkpoint: vi.fn(), retryUnread })
 }
 
 function stateOf(world: World): FamilySyncState {
@@ -600,6 +600,44 @@ describe('keys per version', () => {
     expect(used).toContain(bytesToBase64(sk1))
     expect(used).toContain(bytesToBase64(sk2))
     expect(w.crypto.deriveKeys.mock.calls.every((c) => bytesToBase64(c[0] as Uint8Array) === bytesToBase64(indexKey))).toBe(true)
+  })
+})
+
+describe('rows that could not be read are asked for again', () => {
+  const bad = (id: string, seq: number) => ({ ...row(expenseRecord(id), seq, 1), ciphertext: 'not json' })
+
+  it('notes the row, keeps the warning, and applies it once this version can read it', async () => {
+    const w = setup({ meta: { pullCursor: 1 } })
+    w.pulled = [row(expenseRecord('ok'), 2, 1), bad('odd', 3), row(expenseRecord('ok2'), 4, 1)]
+
+    await run(w)
+    expect(w.meta).toMatchObject({ pullCursor: 4, unread: { 'key-expense-odd': 3 } })
+    await run(w)
+    expect(w.meta.lastError).toMatchObject({ code: 'undecryptable', count: 1 })
+    expect(stateOf(w).lastError).toMatchObject({ code: 'undecryptable', count: 1 })
+
+    w.pulled = [row(expenseRecord('ok'), 2, 1), row(expenseRecord('odd'), 3, 1), row(expenseRecord('ok2'), 4, 1)]
+    w.local.applyIncomingRecords.mockClear()
+    await run(w)
+    expect(w.local.applyIncomingRecords).not.toHaveBeenCalled()
+    await run(w, undefined, true)
+
+    const applied = w.local.applyIncomingRecords.mock.calls.flatMap((c) => (c[1] as Array<SyncRecord>).map((r) => r.id))
+    expect(applied).toEqual(['odd'])
+    expect(w.meta.unread).toBeUndefined()
+    expect(w.meta.lastError).toBeNull()
+    expect(w.meta.pullCursor).toBe(4)
+  })
+
+  it('a row without a key still holds the cursor back and is not noted', async () => {
+    const w = setup({ meta: { pullCursor: 1 } })
+    w.pulled = [row(expenseRecord('late'), 2, 2), bad('odd', 3)]
+
+    await run(w)
+
+    expect(w.meta.pullCursor).toBe(1)
+    expect(w.meta.unread).toEqual({ 'key-expense-odd': 3 })
+    expect(w.meta.lastError).toMatchObject({ code: 'missing-key', count: 1 })
   })
 })
 
