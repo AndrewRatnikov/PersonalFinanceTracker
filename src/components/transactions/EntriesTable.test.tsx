@@ -906,15 +906,59 @@ describe('EntriesTable layout below md', () => {
     }
   })
 
-  it('keeps the description cell hidden below md and shows it in the DOM once', () => {
-    renderTable([ex(txFood)])
+  const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/)
 
-    const row = screen.getByTestId('transaction-row')
-    const cell = Array.from(row.querySelectorAll('td')).find((c) => c.textContent === 'Lunch')
-    expect(cell).toBeTruthy()
-    expect(cell?.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['hidden', 'md:table-cell']),
+  it('shows the description on phones too, once, in expense and income rows', () => {
+    renderTable([ex(txFood), inItem(entry({ description: 'March salary' }))])
+
+    for (const [rowId, text] of [
+      ['transaction-row', 'Lunch'],
+      ['income-row', 'March salary'],
+    ]) {
+      const row = within(screen.getByTestId(rowId))
+      expect(row.getAllByText(text)).toHaveLength(1)
+      const classes = classesOf(row.getByTestId('entry-description'))
+      expect(classes).not.toContain('hidden')
+      expect(classes).not.toContain('max-md:hidden')
+      expect(classes).toContain('max-md:row-start-2')
+    }
+  })
+
+  it('a long description wraps to at most two lines on phones and is kept whole in the DOM', () => {
+    const description = 'Lunch with Anna and the whole team after the quarterly review, '.repeat(4)
+    renderTable([ex({ ...txFood, description })])
+
+    const cell = screen.getByTestId('entry-description')
+    expect(cell.textContent).toBe(description)
+    expect(classesOf(cell)).toContain('max-md:whitespace-normal')
+    expect(classesOf(cell.querySelector('span') as Element)).toEqual(
+      expect.arrayContaining(['max-md:line-clamp-2', 'max-md:wrap-anywhere']),
     )
+  })
+
+  it('an entry without a description takes no extra line on phones, and shows "-" from md', () => {
+    renderTable([ex({ ...txFood, description: undefined }), inItem(entry({ description: '' }))])
+
+    const cells = screen.getAllByTestId('entry-description')
+    expect(cells).toHaveLength(2)
+    for (const cell of cells) {
+      expect(cell.textContent).toBe('-')
+      expect(classesOf(cell)).toContain('max-md:hidden')
+      expect(classesOf(cell)).not.toContain('hidden')
+    }
+  })
+
+  it('with selection the description stays in the column of the category', () => {
+    render(
+      <EntriesTable
+        entries={[ex(txFood)]}
+        onEdit={() => undefined}
+        onDelete={() => undefined}
+        selection={{ selected: new Set(), onToggle: vi.fn(), onToggleAll: vi.fn() }}
+      />,
+    )
+
+    expect(classesOf(screen.getByTestId('entry-description'))).toContain('max-md:col-start-2')
   })
 })
 

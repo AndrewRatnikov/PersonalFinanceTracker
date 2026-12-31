@@ -937,8 +937,8 @@ export const en = {
       download: '{done} records downloaded',
     },
     skipped: {
-      one: "{count} record couldn't be decrypted and was skipped",
-      other: "{count} records couldn't be decrypted and were skipped",
+      one: "{count} record couldn't be read on this device yet. The app tries again after each unlock and when you press Sync now.",
+      other: "{count} records couldn't be read on this device yet. The app tries again after each unlock and when you press Sync now.",
     },
     usage: {
       records: '{used} of {limit} records',
@@ -1239,6 +1239,7 @@ export const en = {
       asked: 'Asked {when}',
       safetyCode: 'Safety code: {code}',
       hint: 'Compare this safety code with {email} by phone or in person before you approve.',
+      codeChanged: 'This safety code has changed since you opened this page. Compare the new code with {email} before you approve.',
       approve: 'Approve',
       reject: 'Reject',
     },
@@ -1305,6 +1306,7 @@ export const en = {
       ownerMustTransfer: 'Transfer ownership or delete the Family first.',
       nameMismatch: "The name doesn't match.",
       invalidName: 'A name needs 1 to 60 characters.',
+      keyChanged: 'Not approved: the safety code changed after you compared it. Compare the new code, then approve again.',
       notInPlan: "Family isn't included in your plan",
       syncOff: 'Turn on sync first.',
       readOnly: 'This Family is read-only on this device.',

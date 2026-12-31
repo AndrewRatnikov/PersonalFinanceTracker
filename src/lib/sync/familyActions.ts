@@ -32,6 +32,7 @@ import {
 } from '@/lib/spaces/invite'
 import { defaultDisplayName, memberColor } from '@/lib/spaces/member'
 import {
+  canonicalPublicJwk,
   safetyCode,
   unwrapSpaceKeyBundle,
   wrapSpaceKeyBundleForPublicKey,
@@ -284,14 +285,23 @@ export function createFamilyActions(deps: FamilyActionsDeps): FamilyActions {
       return { spaceId: request.space_id, safetyCode: code }
     },
 
-    async approveMember(userId) {
+    // Only the key whose safety code the owner compared is ever approved: the
+    // server's list is read again here (and on the retry), so a key swapped
+    // after the comparison must refuse instead of being trusted.
+    async approveMember(userId, publicKey) {
       requireUser()
+      const compared = canonicalPublicJwk(publicKey)
       let my = await requireOwnerSpace()
       let entry = await currentEntry(my)
       const approve = async () => {
         const target = my.members.find((m) => m.user_id === userId)
         if (!target) throw new FamilyActionError('no_family', 'No such join request')
-        const wrapped = await wrapCurrent(entry, target.public_key)
+        if (canonicalPublicJwk(target.public_key) !== compared) {
+          // The request list then shows the new key's code.
+          family.setSpace(my)
+          throw new FamilyActionError('key_changed')
+        }
+        const wrapped = await wrapCurrent(entry, publicKey)
         await spaces.approveMember(my.space_id, userId, entry.keyVersion, wrapped)
       }
       try {

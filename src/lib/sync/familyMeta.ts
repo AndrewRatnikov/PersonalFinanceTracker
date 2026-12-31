@@ -1,6 +1,7 @@
 // The plaintext `space:<id>:meta:sync` record of a Family space (spec §22):
 // `{ localRev, pushedRev?, pullCursor?, keyVersion?, state?, lastSyncAt?,
-// lastError?, rotationPendingFrom?, reencryptPending?, notifiedRequests? }`.
+// lastError?, rotationPendingFrom?, reencryptPending?, notifiedRequests?,
+// unread? }`.
 // localDb owns `localRev` (every Family user write of the space bumps it and
 // keeps the other fields); only the Family stream and the Family actions write
 // the other fields, through this module, under the same write lock as the
@@ -8,6 +9,7 @@
 
 import { get, set } from 'idb-keyval'
 
+import { parseUnread } from './unread'
 import type {
   FamilySyncFields,
   FamilySyncMeta,
@@ -28,6 +30,7 @@ export const FAMILY_SYNC_FIELD_NAMES: ReadonlyArray<keyof FamilySyncFields> = [
   'rotationPendingFrom',
   'reencryptPending',
   'notifiedRequests',
+  'unread',
 ]
 
 const FAMILY_STATUSES: ReadonlyArray<FamilySyncStatus> = [
@@ -94,6 +97,8 @@ export function parseFamilyMeta(raw: unknown): FamilySyncMeta {
   ) {
     meta.notifiedRequests = [...obj.notifiedRequests]
   }
+  const unread = parseUnread(obj.unread)
+  if (unread) meta.unread = unread
   return meta
 }
 

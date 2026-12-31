@@ -29,6 +29,7 @@ import type {
   SpaceRole,
 } from '@/lib/spaces/types'
 import type { SyncRecord } from '@/lib/syncRecords'
+import type { UnreadRows } from './unread'
 import type {
   CloudVaultSecret,
   HeaderAdoption,
@@ -62,6 +63,8 @@ export interface SyncFields {
   lastError: SyncLastError | null
   /** A local header change still has to be pushed. */
   headerPending?: boolean
+  /** Rows behind pullCursor this device could not read yet; absent = none. */
+  unread?: UnreadRows
 }
 
 export interface SyncMeta extends Partial<SyncFields> {
@@ -352,6 +355,8 @@ export interface FamilySyncMeta {
   reencryptPending?: boolean
   /** Join requests already announced on this device. */
   notifiedRequests?: Array<string>
+  /** Rows behind pullCursor this device could not read yet; absent = none. */
+  unread?: UnreadRows
 }
 
 export type FamilySyncFields = Omit<FamilySyncMeta, 'localRev'>
@@ -445,6 +450,8 @@ export interface FamilyRunContext {
   status: SyncStatus
   /** Throws to end the cycle (vault locked, engine stopped). */
   checkpoint: () => void
+  /** Ask again for the rows this device could not read (after an unlock, "Sync now"). */
+  retryUnread?: boolean
 }
 
 export interface FamilyStreamDeps {
@@ -503,6 +510,8 @@ export type FamilyActionErrorCode =
   | 'not_owner'
   | 'name_mismatch'
   | 'invalid_name'
+  /** The server lists another public key than the one the owner compared. */
+  | 'key_changed'
 
 export interface FamilyActions {
   createFamily: (input: { name: string }) => Promise<CreateFamilyResult>
@@ -510,7 +519,12 @@ export interface FamilyActions {
   revokeInvite: (inviteId: string) => Promise<void>
   previewInvite: (invite: PendingInvite) => Promise<InviteInfo>
   requestJoin: (invite: PendingInvite, ownerEmail: string | null) => Promise<JoinRequestResult>
-  approveMember: (userId: string) => Promise<void>
+  /**
+   * `publicKey` is the key whose safety code the owner was shown. The Family
+   * key is wrapped for exactly that key; when the server lists another one,
+   * nothing is sent and the call rejects with 'key_changed'.
+   */
+  approveMember: (userId: string, publicKey: JsonWebKey) => Promise<void>
   rejectMember: (userId: string) => Promise<void>
   removeMember: (userId: string) => Promise<void>
   leaveFamily: () => Promise<void>

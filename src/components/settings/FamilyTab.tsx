@@ -559,7 +559,9 @@ function OverviewView({
       {isOwner && requests.length > 0 && (
         <FamilyRequestsList
           requests={requests}
-          onApprove={(userId) => act((a) => a.approveMember(userId)).then(() => undefined)}
+          onApprove={(userId, publicKey) =>
+            act((a) => a.approveMember(userId, publicKey)).then(() => undefined)
+          }
           onReject={(userId) => act((a) => a.rejectMember(userId)).then(() => undefined)}
         />
       )}

@@ -92,10 +92,11 @@ const KIND_IDS = {
 } as const
 
 /**
- * The merged money-in / money-out list: a table from `md` up and a two-line
- * list on phones, built from the same rows (one DOM copy of every cell). Below
- * `md` each row is a CSS grid: line 1 holds the category and the amount, line 2
- * the date and the actions; the checkbox, when present, spans both lines.
+ * The merged money-in / money-out list: a table from `md` up and a list on
+ * phones, built from the same rows (one DOM copy of every cell). Below `md`
+ * each row is a CSS grid: the category and the amount, then the description
+ * (at most two lines, no line at all without one), then the date; the actions
+ * sit beside the last two, and the checkbox, when present, spans every line.
  */
 export function EntriesTable({
   entries,
@@ -251,7 +252,7 @@ export function EntriesTable({
                 )}
               >
                 {selection && (
-                  <TableCell className="w-12 pl-3 pr-0 max-md:col-start-1 max-md:row-span-2 max-md:row-start-1 max-md:p-0">
+                  <TableCell className="w-12 pl-3 pr-0 max-md:col-start-1 max-md:row-span-3 max-md:row-start-1 max-md:p-0">
                     <label className="inline-flex size-11 items-center justify-center sm:size-auto">
                       <input
                         type="checkbox"
@@ -267,7 +268,7 @@ export function EntriesTable({
                 )}
                 <TableCell
                   className={cn(
-                    'text-sm text-muted-foreground max-md:row-start-2 max-md:p-1 max-md:text-xs md:pl-6',
+                    'text-sm text-muted-foreground max-md:row-start-3 max-md:p-1 max-md:text-xs md:pl-6',
                     selection ? 'max-md:col-start-2' : 'max-md:col-start-1',
                   )}
                 >
@@ -302,8 +303,22 @@ export function EntriesTable({
                     </span>
                   )}
                 </TableCell>
-                <TableCell className="hidden md:table-cell text-sm text-muted-foreground truncate max-w-[240px]">
-                  {entry.description || <span className="opacity-30">-</span>}
+                <TableCell
+                  data-testid="entry-description"
+                  className={cn(
+                    'text-sm text-muted-foreground md:truncate md:max-w-[240px]',
+                    'max-md:row-start-2 max-md:min-w-0 max-md:whitespace-normal max-md:px-1 max-md:py-0',
+                    selection ? 'max-md:col-start-2' : 'max-md:col-start-1',
+                    !entry.description && 'max-md:hidden',
+                  )}
+                >
+                  {entry.description ? (
+                    <span className="max-md:line-clamp-2 max-md:wrap-anywhere">
+                      {entry.description}
+                    </span>
+                  ) : (
+                    <span className="opacity-30">-</span>
+                  )}
                 </TableCell>
                 <TableCell
                   className={cn(
@@ -324,7 +339,10 @@ export function EntriesTable({
                 </TableCell>
                 <TableCell
                   className={cn(
-                    'text-right max-md:row-start-2 max-md:p-0 md:pr-6',
+                    'text-right max-md:self-end max-md:p-0 md:pr-6',
+                    entry.description
+                      ? 'max-md:row-span-2 max-md:row-start-2'
+                      : 'max-md:row-start-3',
                     selection ? 'max-md:col-start-3' : 'max-md:col-start-2',
                   )}
                 >

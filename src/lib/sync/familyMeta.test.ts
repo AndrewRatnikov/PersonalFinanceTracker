@@ -74,6 +74,7 @@ describe('FAMILY_SYNC_FIELD_NAMES', () => {
         'rotationPendingFrom',
         'reencryptPending',
         'notifiedRequests',
+        'unread',
       ]),
     )
     expect(FAMILY_SYNC_FIELD_NAMES as ReadonlyArray<string>).not.toContain('localRev')

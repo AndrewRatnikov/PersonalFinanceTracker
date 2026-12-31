@@ -132,6 +132,11 @@ describe('parseSyncMeta', () => {
     expect(parsed.localRev).toBe(7)
   })
 
+  it('keeps the unread rows and drops a junk list', () => {
+    expect(parseSyncMeta({ localRev: 1, unread: { k: 12, junk: 'x' } }).unread).toEqual({ k: 12 })
+    expect(parseSyncMeta({ localRev: 1, unread: 'x' })).toEqual({ localRev: 1 })
+  })
+
   it('ignores unknown keys', () => {
     expect(parseSyncMeta({ localRev: 3, extra: 1 })).toEqual({ localRev: 3 })
   })
@@ -154,6 +159,7 @@ describe('SYNC_FIELD_NAMES', () => {
       'headerRev',
       'lastSyncAt',
       'lastError',
+      'unread',
     ]) {
       expect(SYNC_FIELD_NAMES).toContain(name)
     }
