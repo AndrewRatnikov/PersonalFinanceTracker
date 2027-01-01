@@ -8,6 +8,7 @@
 // DataToolsTab). StorageStatusCard, RemoveDataDialog and RestoreBackupDialog are
 // replaced by fakes (fake-storage-status, fake-remove-data-dialog,
 // fake-restore-backup-dialog). ImportResult fixtures now carry rowErrors: [].
+// ErrorReportsCard is faked too (fake-error-reports-card).
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -54,6 +55,9 @@ vi.mock('sonner', () => ({
 }))
 vi.mock('@/components/settings/StorageStatusCard', () => ({
   StorageStatusCard: () => <div data-testid="fake-storage-status" />,
+}))
+vi.mock('@/components/settings/ErrorReportsCard', () => ({
+  ErrorReportsCard: () => <div data-testid="fake-error-reports-card" />,
 }))
 vi.mock('@/components/RemoveDataDialog', () => ({
   RemoveDataDialog: ({ open }: { open: boolean }) =>
@@ -177,6 +181,22 @@ describe('DataToolsTab', () => {
     expect(
       storage.compareDocumentPosition(zone) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+
+  it('puts the error reports card between the storage status and the Danger zone', () => {
+    renderTab()
+
+    const storage = screen.getByTestId('fake-storage-status')
+    const reports = screen.getByTestId('fake-error-reports-card')
+    const zone = screen.getByTestId('danger-zone-card')
+    expect(
+      storage.compareDocumentPosition(reports) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      reports.compareDocumentPosition(zone) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(zone.contains(reports)).toBe(false)
   })
 
   it('orders the cards: backup, CSV export, CSV import, storage status, danger zone', () => {

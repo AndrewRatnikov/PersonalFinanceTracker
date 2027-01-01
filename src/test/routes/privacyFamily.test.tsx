@@ -168,16 +168,16 @@ describe('the Ukrainian section', () => {
 })
 
 describe('Last updated (criterion 17)', () => {
-  it('is 2026-10-29 and both privacy documents carry it', () => {
-    expect(LEGAL_LAST_UPDATED).toBe('2026-10-29')
-    expect(legalEn.privacy.lastUpdated).toBe('2026-10-29')
-    expect(legalUk.privacy.lastUpdated).toBe('2026-10-29')
+  it('is 2026-12-31 and both privacy documents carry it', () => {
+    expect(LEGAL_LAST_UPDATED).toBe('2026-12-31')
+    expect(legalEn.privacy.lastUpdated).toBe('2026-12-31')
+    expect(legalUk.privacy.lastUpdated).toBe('2026-12-31')
   })
 
   it.each(LANGS)('%s: the page shows the new date in that language', (lang) => {
     render(privacyPage(lang))
     const expected = translate(lang, 'legal.lastUpdated', {
-      date: formatFullDate('2026-10-29', lang),
+      date: formatFullDate('2026-12-31', lang),
     })
     expect(screen.getByTestId('legal-last-updated').textContent).toBe(expected)
     expect(screen.getByTestId('privacy-page')).toBeTruthy()
