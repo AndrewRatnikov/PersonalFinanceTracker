@@ -41,6 +41,7 @@ import { del, get, keys, setMany } from 'idb-keyval'
 import { t as translateMessage } from '../i18n/core'
 
 import { getAppSettings } from './appSettings'
+import { APP_VERSION } from './appVersion'
 import { getBackupSettings, recordBackupCompleted } from './backupReminder'
 import {
   base64ToBytes,
@@ -107,8 +108,7 @@ import type { VaultHeaderV2 } from './vault'
 
 export const BACKUP_FORMAT = 'minima-backup'
 export const BACKUP_VERSION = 1
-// package.json has no version field, so the app version is a constant.
-export const APP_VERSION = '1.0.0'
+export { APP_VERSION }
 
 export type BackupPayloadEncoding = 'gzip+aes-gcm' | 'aes-gcm'
 

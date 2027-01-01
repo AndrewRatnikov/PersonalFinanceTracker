@@ -32,7 +32,13 @@ const copySWPlugin = {
 // has run, so workbox can't hash it; a new value per build makes the SW refetch it.
 const SHELL_REVISION = Date.now().toString(36)
 
+// The commit of a Vercel build, sent with anonymous error reports
+// (src/lib/errorReport.ts). 'dev' for every other build.
+const BUILD_ID =
+  (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7) || 'dev'
+
 const config = defineConfig(({ command }) => ({
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   resolve: {
     tsconfigPaths: true,
     alias: {

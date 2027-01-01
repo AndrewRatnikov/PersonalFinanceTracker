@@ -95,7 +95,7 @@ export async function getAppSettings(): Promise<AppSettings> {
 }
 
 export async function updateAppSettings(
-  patch: Partial<AppSettings>,
+  patch: Partial<AppSettings> & { errorReports?: boolean },
 ): Promise<void> {
   const store = getLocalStore()
   if (!store) return
@@ -103,6 +103,20 @@ export async function updateAppSettings(
     const stored = await readRaw(store)
     await set(META_SETTINGS_KEY, { ...stored, ...patch }, store)
   })
+}
+
+// ── Anonymous error reports (device-only, meta:settings `errorReports`) ──────
+// Missing = on. Kept out of AppSettings: getAppSettings' shape stays unchanged.
+
+export const ERROR_REPORTS_QUERY_KEY = ['settings', 'error-reports'] as const
+
+// Rejects when the setting can't be read (unlike getAppSettings, which falls
+// back to defaults), so an unreadable setting never counts as "on".
+export async function getErrorReportsEnabled(): Promise<boolean> {
+  const store = getLocalStore()
+  if (!store) throw new Error('No local store')
+  const raw = await readRaw(store)
+  return raw?.errorReports !== false
 }
 
 // ── Open the app in (device-only, meta:settings `openAppIn`) ─────────────────
