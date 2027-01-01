@@ -18,9 +18,6 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
-vi.mock('@/lib/appSettings', () => ({
-  getErrorReportsEnabled: () => Promise.resolve(true),
-}))
 vi.mock('@/lib/localDb', () => ({ quarantineKey: vi.fn() }))
 vi.mock('@/lib/backup', () => ({
   downloadBackup: vi.fn(),
@@ -54,8 +51,15 @@ async function tick(ms: number): Promise<void> {
   await vi.advanceTimersByTimeAsync(0)
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules()
+  // The setting is spied on, not vi.mock'ed: reports raised in the same tick
+  // import appSettings concurrently, and right after resetModules() Vitest can
+  // then hand some of them the real module instead of the mock factory.
+  vi.spyOn(
+    await import('@/lib/appSettings'),
+    'getErrorReportsEnabled',
+  ).mockResolvedValue(true)
   vi.useFakeTimers()
   vi.stubEnv('DEV', false)
   vi.stubEnv('MODE', 'production')

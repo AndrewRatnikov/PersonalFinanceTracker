@@ -8,15 +8,21 @@ const { getErrorReportsEnabled } = vi.hoisted(() => ({
   getErrorReportsEnabled: vi.fn<() => Promise<boolean>>(),
 }))
 
-vi.mock('@/lib/appSettings', () => ({ getErrorReportsEnabled }))
-
 const URL_BASE = 'https://project.example.supabase.co'
 const KEY = 'anon-key-value'
 const fetchMock = vi.fn<typeof fetch>()
 
+// The setting is spied on, not vi.mock'ed: reports raised in the same tick
+// import appSettings concurrently, and right after resetModules() Vitest can
+// then hand some of them the real module instead of the mock factory.
 async function load() {
   vi.resetModules()
-  return import('@/lib/errorReport')
+  const errorReport = await import('@/lib/errorReport')
+  vi.spyOn(
+    await import('@/lib/appSettings'),
+    'getErrorReportsEnabled',
+  ).mockImplementation(getErrorReportsEnabled)
+  return errorReport
 }
 
 async function tick(ms: number): Promise<void> {
