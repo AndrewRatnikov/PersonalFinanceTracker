@@ -35,6 +35,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
 import { RemoveDataDialog } from '@/components/RemoveDataDialog'
 import { RestoreBackupDialog } from '@/components/RestoreBackupDialog'
+import { ErrorReportsCard } from '@/components/settings/ErrorReportsCard'
 import { StorageStatusCard } from '@/components/settings/StorageStatusCard'
 
 interface FileImportResult {
@@ -409,6 +410,8 @@ export function DataToolsTab() {
       </Card>
 
       <StorageStatusCard />
+
+      <ErrorReportsCard />
 
       {/* Danger Zone */}
       <Card

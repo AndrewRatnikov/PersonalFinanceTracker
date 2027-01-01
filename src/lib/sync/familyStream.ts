@@ -61,6 +61,7 @@ import {
   encryptSpaceRecord,
 } from '@/lib/cloud/recordCrypto'
 import { base64ToBytes } from '@/lib/crypto'
+import { reportError } from '@/lib/errorReport'
 import { defaultDisplayName, memberColor } from '@/lib/spaces/member'
 import {
   generateSpaceKey,
@@ -257,6 +258,17 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
       reencrypted: 0,
       retry: false,
     }
+  }
+
+  // Anonymous error report for an error that ends the run. A run halted
+  // meanwhile (vault locked or stopped: the checkpoint throws) reports nothing.
+  function reportRunError(ctx: FamilyRunContext, err: unknown): void {
+    try {
+      ctx.checkpoint()
+    } catch {
+      return
+    }
+    reportError(err, 'family')
   }
 
   // ── One run ────────────────────────────────────────────────────────────────
@@ -903,6 +915,7 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
         setState({ ...state, status: baseline, progress: null })
         return { ...result, status: baseline }
       }
+      reportRunError(ctx, err)
       const code = cloudCodeOf(err)
       if (code !== null) {
         const { status, retry } = familyStatusForCloudError(code)
@@ -946,6 +959,7 @@ export function createFamilyStream(deps: FamilyStreamDeps): FamilyStream {
     try {
       return await runInner(ctx)
     } catch (err) {
+      reportRunError(ctx, err)
       console.error('Family sync failed:', errorName(err))
       setState({ ...state, status: 'error', progress: null, errorCode: 'unexpected' })
       return emptyResult('error', true)

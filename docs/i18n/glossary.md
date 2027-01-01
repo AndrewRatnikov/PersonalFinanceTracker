@@ -68,6 +68,7 @@ consistently; when a new string needs a term that is not here, add it.
 | Open the app in | Відкривати застосунок у |
 | Terms of Use | Умови використання |
 | Privacy Policy | Політика конфіденційності |
+| Error report | Звіт про помилку |
 
 ## Style
 

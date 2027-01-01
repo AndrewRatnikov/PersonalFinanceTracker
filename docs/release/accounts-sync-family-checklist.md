@@ -10,6 +10,7 @@ Nothing here changes the app's behaviour while the flags are off: with all three
   1. `supabase/migrations/20261023000000_sync_server.sql` (accounts, plans and the sync server, spec §18)
   2. `supabase/migrations/20261029000000_family_spaces.sql` (Family spaces, spec §21; run it again whenever the first one is re-run)
   3. any later migration in `supabase/migrations/`, by file name order
+- [ ] Apply `supabase/migrations/20270101000000_client_errors.sql` in production.
 - [ ] Run `supabase/tests/sync_server_checks.sql` in the SQL editor: it finishes without an exception.
 - [ ] Run `supabase/tests/family_spaces_checks.sql`: it finishes without an exception.
 - [ ] Row Level Security is enabled on every new table (`sync_records`, `space_records` and the other space tables) and the functions are granted to `authenticated` only (the check scripts cover this; look at the Database → Tables view once).
@@ -77,4 +78,4 @@ Family in daily use (run D):
 - [ ] Supabase backups enabled for the production project (daily backups, and point-in-time recovery if the plan offers it); a restore has been tried once on a copy.
 - [ ] Watch weekly at first: the row counts and table sizes of `sync_records` and `space_records` (Database → Tables, or `pg_total_relation_size`), against the plan limits.
 - [ ] Watch the function error rates in Supabase logs (Postgres and API logs, `MINIMA:` error codes) and auth errors (Authentication → Logs).
-- [ ] Watch Vercel function errors and the client error reports after each enable step.
+- [ ] Watch Vercel function errors and the `client_error_summary` view in Supabase after each enable step.

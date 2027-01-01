@@ -47,7 +47,7 @@ export function LegalDocument({ kind }: { kind: LegalKind }) {
             <section
               key={section.id}
               id={section.id}
-              className="flex flex-col gap-3"
+              className="flex scroll-mt-16 flex-col gap-3"
             >
               <h2 className="text-xl font-semibold">{section.heading}</h2>
               {section.paragraphs.map((paragraph, i) => (

@@ -110,8 +110,8 @@ export const legalEn: LegalContent = {
         id: 'local',
         heading: 'Using MinimaSpend without an account',
         paragraphs: [
-          "Without an account, your expenses, income, categories and budgets stay in your browser's storage on your device, encrypted with your password. Nothing is sent to our servers.",
-          'The only request the app makes is for exchange rates: it sends a date to the National Bank of Ukraine (NBU), without cookies or any information about you or your data.',
+          "Without an account, your expenses, income, categories and budgets stay in your browser's storage on your device, encrypted with your password. Apart from anonymous error reports (which you can turn off), nothing is sent to our servers.",
+          'For exchange rates, the app sends only a date to the National Bank of Ukraine (NBU), without cookies or any information about you or your data.',
         ],
       },
       {
@@ -155,6 +155,25 @@ export const legalEn: LegalContent = {
         ],
       },
       {
+        id: 'error-reports',
+        heading: 'Anonymous error reports',
+        paragraphs: [
+          'When something goes wrong, the app sends a small anonymous error report, so that we can find and fix the problem. You can turn this off in Settings → Data → Send anonymous error reports.',
+          'A report never contains your data, amounts, names, account or the text of the error message. Nothing in it identifies you or your account, and it is sent without your sign-in, even when you are signed in.',
+          'Reports are kept for 30 days in our Supabase database; older ones are removed when a later report arrives. As with any request, the technical logs described under Server logs apply.',
+          'A report contains only:',
+        ],
+        bullets: [
+          'the type and code of the error, and the part of the app where it happened;',
+          'the page pattern, for example /transactions, never the full address;',
+          "positions in the app's code (file, line and column);",
+          'the app version and build, and the time the report arrived;',
+          'whether you were online and whether the app was installed;',
+          'the interface language, and the browser and operating system family;',
+          'which optional features are enabled in the app (accounts, sync, Family, passkey).',
+        ],
+      },
+      {
         id: 'logs',
         heading: 'Server logs',
         paragraphs: [
@@ -166,7 +185,7 @@ export const legalEn: LegalContent = {
         heading: 'Who processes data for us',
         paragraphs: ['We use these services:'],
         bullets: [
-          'Supabase: accounts, sign-in and the database for sync;',
+          'Supabase: accounts, sign-in, the database for sync and anonymous error reports;',
           'Vercel: hosting of the website;',
           'Google: sign-in with your Google account;',
           'National Bank of Ukraine (NBU): exchange rates, which receives only dates.',

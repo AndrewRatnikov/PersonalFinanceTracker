@@ -74,6 +74,8 @@ The go-live checklist says to watch client error reports, but no reporting was f
 
 **Fix:** a minimal, privacy-safe reporter (error name and code only, never record data), or drop that line from the checklist.
 
+**Done** (2026-12-31, PR #52): `src/lib/errorReport.ts` sends anonymous reports with a fixed set of fields to our own Supabase function; they are read through the `client_error_summary` view. On by default, with a switch in Settings → Data.
+
 ### 8. Transactions load every expense into memory
 
 `getAllExpensesIn` reads every month chunk and the page paginates in memory. The TODO at `localDb.ts:1063` already flags this.

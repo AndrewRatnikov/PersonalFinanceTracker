@@ -67,6 +67,7 @@ import {
 import { decryptSyncRecord, encryptSyncRecord } from '@/lib/cloud/recordCrypto'
 import { hasFeature } from '@/lib/cloud/entitlements'
 import { CloudError } from '@/lib/cloud/api'
+import { reportError } from '@/lib/errorReport'
 
 export const SYNC_LOCK_NAME = 'minima-sync'
 export const SYNC_DEBOUNCE_MS = 2000
@@ -286,6 +287,17 @@ class CycleHalted extends Error {
   }
 }
 
+// Only for the anonymous error report of a cycle that ends with a problem
+// status without a thrown error; never thrown.
+class SyncStatusError extends Error {
+  readonly code: string
+  constructor(code: string) {
+    super('Sync cycle ended with a problem')
+    this.name = 'SyncStatusError'
+    this.code = code
+  }
+}
+
 export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   const { api, ports, getUserId } = deps
   const syncCrypto = deps.crypto ?? defaultCrypto
@@ -457,6 +469,11 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       if (gen !== generation || !ports.local.isUnlocked()) throw new CycleHalted()
     }
 
+    // A cycle stopped or locked meanwhile reports nothing.
+    const report = (error: unknown) => {
+      if (gen === generation && ports.local.isUnlocked()) reportError(error, 'sync')
+    }
+
     // Applies records; a batch rejected as invalid is retried one by one and
     // the rejected records are returned. A DecryptError (local data) propagates.
     const apply = async (
@@ -526,10 +543,12 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       if (!ports.local.isUnlocked()) return { ...result, status: state.status }
       const userId = getUserId()
       if (userId === null) {
+        report(new SyncStatusError('not_signed_in'))
         setStatus('error', meta, { errorCode: 'not_signed_in' })
         return { ...result, status: 'error' }
       }
       if (userId !== meta.userId) {
+        report(new SyncStatusError('other-account'))
         setStatus('other-account', meta)
         return { ...result, status: 'other-account' }
       }
@@ -550,11 +569,13 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
         outcome.deviceId = deviceId
       }
       if (!hasFeature(status, 'sync')) {
+        report(new SyncStatusError('paused'))
         setStatus('paused', meta)
         return { ...result, status: 'paused' }
       }
       const cloudVault = status.vault
       if (!cloudVault || cloudVault.vault_id !== vaultId) {
+        report(new SyncStatusError('cloud-deleted'))
         setStatus('cloud-deleted', meta)
         return { ...result, status: 'cloud-deleted' }
       }
@@ -570,6 +591,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           const cloud = await api.getVault()
           if (!cloud || cloud.vault_id !== vaultId) throw new CloudError('no_vault')
           if (!(await ports.vault.headerMatchesDek(cloud.header))) {
+            report(new SyncStatusError('vault-mismatch'))
             setStatus('vault-mismatch', meta)
             return { ...result, status: 'vault-mismatch' }
           }
@@ -579,11 +601,13 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       } else if (cloudVault.header_rev > on.headerRev) {
         const cloud = await api.getVault()
         if (!cloud || cloud.vault_id !== vaultId) {
+          report(new SyncStatusError('cloud-deleted'))
           setStatus('cloud-deleted', meta)
           return { ...result, status: 'cloud-deleted' }
         }
         const adoption = await ports.vault.adoptHeaderIfSameDek(cloud.header)
         if (adoption === 'mismatch') {
+          report(new SyncStatusError('vault-mismatch'))
           setStatus('vault-mismatch', meta)
           return { ...result, status: 'vault-mismatch' }
         }
@@ -729,6 +753,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
         setStatus(baseline, meta)
         return { ...result, status: baseline }
       }
+      report(err)
       const cloudError = asCloudError(err)
       if (cloudError) {
         const { status, retry } = statusForCloudError(cloudError.code)
@@ -767,6 +792,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           : cycle(),
       )
     } catch (err) {
+      reportError(err, 'sync')
       console.error('Sync lock failed:', errorName(err))
       setState({ ...state, status: 'error', errorCode: 'unexpected', progress: null })
       return emptyResult('error', true)

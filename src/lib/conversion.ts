@@ -16,6 +16,7 @@
 import { getCurrencySettings } from './appSettings'
 import { isDecryptError } from './dataErrors'
 import { reportDataProblem } from './dataProblem'
+import { reportError } from './errorReport'
 import { getLocalDbKey, onConversionNeeded } from './localDb'
 import { identityConversion, isConverted, mainAmountOf } from './money'
 import { crossRate, rateProvider } from './rates'
@@ -322,9 +323,10 @@ function startExclusive<T>(task: () => Promise<T>): Promise<T> {
 }
 
 function reportRunError(err: unknown): void {
-  if (isDecryptError(err)) reportDataProblem(err)
   // A space forgotten or locked during the run: nothing to convert.
-  else if (isSpaceLockedError(err)) return
+  if (isSpaceLockedError(err)) return
+  reportError(err, 'conversion')
+  if (isDecryptError(err)) reportDataProblem(err)
   else console.error('Converting entries to the main currency failed:', err)
 }
 
