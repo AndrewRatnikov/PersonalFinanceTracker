@@ -14,15 +14,15 @@ const fetchMock = vi.fn<typeof fetch>()
 
 // The setting is spied on, not vi.mock'ed: reports raised in the same tick
 // import appSettings concurrently, and right after resetModules() Vitest can
-// then hand some of them the real module instead of the mock factory.
+// then hand some of them the real module instead of the mock factory. The spy is
+// set before errorReport loads, so a read at import time would reach it too.
 async function load() {
   vi.resetModules()
-  const errorReport = await import('@/lib/errorReport')
   vi.spyOn(
     await import('@/lib/appSettings'),
     'getErrorReportsEnabled',
   ).mockImplementation(getErrorReportsEnabled)
-  return errorReport
+  return import('@/lib/errorReport')
 }
 
 async function tick(ms: number): Promise<void> {
