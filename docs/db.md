@@ -1418,3 +1418,44 @@ The plan features that matter for a space are `shared_spaces`, `max_members`, `m
 1. In the Supabase SQL editor, run `supabase/migrations/20261029000000_family_spaces.sql`, then `supabase/tests/sync_server_checks.sql` and `supabase/tests/family_spaces_checks.sql`. Each check script runs in one transaction that is rolled back, raises `CHECK FAILED: <name>` on any failure and must finish with its notice (`sync_server_checks: all checks passed`, `family_spaces_checks: all checks passed`). The family script uses the throwaway users `00000000-0000-4000-8000-0000000000f1` … `…f4` and gives f1–f3 a `family` entitlement inside its transaction, so it passes whether or not the beta switch is on.
 2. Confirm in the Supabase dashboard that the trigger `space_member_left_on_user_delete` exists on `auth.users`. The migration must be run by a role allowed to create triggers on `auth.users` (the SQL editor's `postgres` is).
 3. No env changes. If the §8 migration is ever re-run, run this one again afterwards.
+
+## 10. Client error reports (2027-01-01)
+
+Anonymous reports of unexpected errors on users' devices, sent by `src/lib/errorReport.ts`. The SQL lives in `supabase/migrations/20270101000000_client_errors.sql`; **that file is authoritative** (it is not copied here). It is independent of §8 and §9 and idempotent: a re-run keeps the stored rows.
+
+### Table `client_errors`
+
+| Column | Content |
+| --- | --- |
+| `id`, `created_at` | identity key, time of arrival (indexed) |
+| `source` | `query`, `mutation`, `sync`, `family`, `conversion`, `boundary`, `window`, `promise` or `service-worker` |
+| `name`, `code` | error class name and stable code (`code` may be null) |
+| `route` | route pattern such as `/transactions`, never the URL (may be null) |
+| `app_version`, `build` | app version and the first 7 characters of the commit sha (`dev` without one) |
+| `online`, `standalone` | booleans |
+| `lang`, `browser`, `os` | UI language and coarse families |
+| `flags` | enabled features: `accounts`, `sync`, `spaces`, `passkey` |
+| `frames` | up to 5 positions in the app's build files (`assets/<file>.js:<line>:<col>`) |
+
+There is no user id, IP address, device id or error message. RLS is enabled with **no policies** and all privileges are revoked from `public`, `anon` and `authenticated`, so the app can't read or write the table directly.
+
+### Function `report_client_errors(batch jsonb) returns integer`
+
+`SECURITY DEFINER` with an empty `search_path`, granted to `anon` and `authenticated` only. It takes a JSON array, looks at the first 20 items and returns how many rows it inserted.
+
+- **Validation:** the anon key is public, so every field is checked against an allowlist or a pattern. An item with an unknown key or an invalid value is dropped silently; the others are still inserted.
+- **Retention:** each call first deletes rows older than 30 days, at most 1,000 per call. There is no scheduled job, so old rows stay until a later report arrives.
+- **Cap:** while more than 50,000 rows are younger than 24 hours, nothing is inserted and the function returns 0.
+
+### View `client_error_summary`
+
+`day` (UTC), `source`, `name`, `code`, `app_version`, `build` and `count`, newest day first, then the highest count. It is revoked from `anon` and `authenticated`: read it in the dashboard or the SQL editor.
+
+```sql
+select * from public.client_error_summary limit 50;
+```
+
+### Manual steps
+
+1. Run `supabase/migrations/20270101000000_client_errors.sql` in the Supabase SQL editor, before or right after deploying the client. Until then reports fail silently and nothing else is affected.
+2. In Vercel, check that the system environment variables are available to the build (`VERCEL_GIT_COMMIT_SHA`); otherwise `build` is `dev` in every report.
