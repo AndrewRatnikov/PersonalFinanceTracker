@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-20
-- **Source:** orchestrator run `run_20261120_231529` (split `localDb.ts` into modules; the task came from `plans/split-localdb-orchestrator-prompt.md` and item 3 of the project review)
+- **Source:** orchestrator run `run_20261120_231529` (split `localDb.ts` into modules; the task came from `plans/split-localdb-orchestrator-prompt.md` (since removed, in git history at `d47c694`) and item 3 of the project review)
 - **Code:** `src/lib/localDb.ts`, `src/lib/db/context.ts`, `src/lib/db/personal.ts`, `src/lib/db/handles.ts`, `src/lib/db/layout.test.ts`, `src/lib/localDb.exports.test.ts`, `src/lib/cloud/guards.test.ts`
 
 ## Context

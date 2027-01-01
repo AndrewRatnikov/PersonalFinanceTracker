@@ -3,7 +3,7 @@
 **Status:** Draft v1 · 2026-10-07
 **Scope:** Everything a free user gets. Paid cloud sync is out of scope, but the decisions marked **[sync-ready]** are made so that sync can be added later without migrating user data again.
 
-Supersedes the parts of `docs/prd.md` §4.1, §4.9 and `plans/backlog.md` §7–8 that describe auth, key derivation and sign-out.
+Replaces the original Supabase-based PRD and backlog (`docs/prd.md` and `plans/backlog.md`, since removed, in git history at `d47c694`).
 
 ---
 

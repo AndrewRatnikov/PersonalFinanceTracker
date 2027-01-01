@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-07
-- **Source:** orchestrator run `run_20261007_212533` (free tier Phase 1, "Safety net"). Builds on finding #1 of `docs/code-review-2026-10-05.md` (`run_20261005_215952`).
+- **Source:** orchestrator run `run_20261007_212533` (free tier Phase 1, "Safety net"). Builds on finding #1 of the 2026-10-05 code review (`run_20261005_215952`; `docs/code-review-2026-10-05.md`, since removed, in git history at `d47c694`).
 - **Code:** `src/lib/dataErrors.ts`, `src/lib/queryClient.ts` (`handleQueryError`, `shouldRetryQuery`, `createAppQueryClient`), `src/lib/dataProblem.ts`, `src/routes/__root.tsx` (`DataProblemGate`)
 - **Spec:** `docs/free-tier-spec.md` §5.2
 
