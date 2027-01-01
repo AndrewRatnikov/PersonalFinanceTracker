@@ -68,7 +68,7 @@ New code goes into the matching domain file; the public name is re-exported from
   | Kind | Where | Fields |
   | ---- | ----- | ------ |
   | Synced | encrypted `syncedSettings` record (`{ id: 'settings', mainCurrency, fetchExchangeRates, updatedAt, rev }`) | `mainCurrency`, `fetchExchangeRates` |
-  | Per device | plaintext `meta:settings` | `failedUnlockAttempts`, `unlockBlockedUntil`, `autoLockMinutes`, `installHintDismissed`, `persistRequestedAt`, `recoveryKeyConfirmed`, `backupReminderDays`, `lastBackupAt`, `backupReminderSnoozedUntil`, `lastDataChangeAt`, `openAppIn` (`getOpenAppIn` / `setOpenAppIn`, not part of `AppSettings`) |
+  | Per device | plaintext `meta:settings` | `failedUnlockAttempts`, `unlockBlockedUntil`, `autoLockMinutes`, `installHintDismissed`, `persistRequestedAt`, `recoveryKeyConfirmed`, `backupReminderDays`, `lastBackupAt`, `backupReminderSnoozedUntil`, `lastDataChangeAt`, `openAppIn` (`getOpenAppIn` / `setOpenAppIn`, not part of `AppSettings`), `errorReports` (`getErrorReportsEnabled`, not part of `AppSettings`) |
   | Per device | localStorage + cookie | `minima_lang` |
   | Local bookkeeping | plaintext `meta:sync` | `localRev`, plus the sync engine's fields (`enabled`, `userId`, `vaultId`, `deviceId`, `pushedRev`, `pullCursor`, `headerRev`, `lastSyncAt`, `lastError`, `headerPending`; see Sync engine) |
 
@@ -265,7 +265,19 @@ Spec §6.3. Config is the `VitePWA` block in `vite.config.ts`; shared constants 
 - **Check:** `npm run test:precache` runs `vite build`, then `scripts/precacheCheck.test.ts` with `PRECACHE_BUILD_CHECK=1` (that block is skipped in plain `npm test`). It asserts every `assets/*.{js,css,woff,woff2}` file, the shell and the manifest icons are precached, and that `sw.js` has no expiry.
 - **Shortcut:** `public/manifest.json` has one `shortcuts` entry, "Add expense" → `/transactions?add=expense` (icon `logo192.png`, already a precached manifest icon); offline it boots from the shell fallback like any navigation.
 - **Online only:** `/login` and `/auth/callback` need the network (Supabase / server functions).
-- The SW is registered manually in `RootDocument`'s `useEffect` (`/sw.js`).
+- The SW is registered manually in `RootDocument`'s `useEffect` through `registerServiceWorker()` (`src/lib/serviceWorker.ts`, `/sw.js`).
+
+### Error reports (`src/lib/errorReport.ts`)
+
+Anonymous reports of unexpected errors, posted to the Supabase function `report_client_errors` (docs/db.md §10), which checks every field again and stores them in a table the app can't read.
+
+- **Fields:** `buildReport` is the only place a report is built, and it returns only `source`, `name`, `code`, `route` (the router's `routeId`, never the URL), `app_version`, `build` (`__BUILD_ID__`, the commit sha from `vite.config.ts`), `online`, `standalone`, `lang`, `browser`, `os`, `flags` and `frames` (positions in this origin's `/assets/*.js`). **Never read or add an error message, a cause, a URL, a storage key or a record.** A `DecryptError` is reported with the category of its key (`storageKeyCategory`, e.g. `expenses_chunk`). A new field needs the SQL function, docs/db.md and the Privacy page (`error-reports`, both languages) changed too.
+- **Expected errors:** `isExpectedError` (by `name` + `code`) is the one filter: wrong password or key, cancelled passkey, invalid backup file, network, offline, rates unavailable, read-only space, validation, `AbortError` / `NotAllowedError`. Callers don't repeat it.
+- **Hooks:** `handleQueryError` (`query` / `mutation`), `handleCaughtRenderError` passed as `onCaughtError` in `src/client.tsx` (`boundary`, once per render error that any boundary catches), `startErrorListeners()` in `RootDocument` (`window` / `promise`), `sync/engine.ts` (`sync`; a problem status without a thrown error is reported as `SyncStatusError`), `sync/familyStream.ts` (`family`), `conversion.ts` (`conversion`) and `serviceWorker.ts` (`service-worker`). `src/client.tsx` otherwise mirrors TanStack Start's default client entry; compare them when upgrading it.
+- **Sending:** batched for 2 s, each fingerprint once and at most 20 reports per page load, with no `Authorization` header. Failures are swallowed: no retry, no log.
+- **Switch:** Settings → Data (`ErrorReportsCard`), `errorReports` in `meta:settings`, missing = on, unreadable = off (`getErrorReportsEnabled` rejects). It is read again for every report and every send, not cached, so other tabs follow. Import `appSettings`, `backup` and `localDb` in `errorReport.ts` only dynamically: they open IndexedDB at import.
+- **Off** in tests, in dev (unless `VITE_ERROR_REPORTS_DEV=true`) and without `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`.
+- **Guard test:** `src/test/errorReportGuard.test.ts` lets only `errorReport.ts` name the SQL function and checks the wiring above.
 
 ### Languages (i18n)
 
