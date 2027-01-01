@@ -24,9 +24,11 @@ import { ACCOUNT_SESSION_QUERY_KEY } from '../lib/accountSession'
 import { createBrowserSupabaseClient } from '../lib/supabase'
 import { isDecryptError } from '../lib/dataErrors'
 import { reportDataProblem } from '../lib/dataProblem'
+import { startErrorListeners } from '../lib/errorReport'
 import { prepareUnlockedVault } from '../lib/localDb'
 import { createAppQueryClient } from '../lib/queryClient'
 import { recurringCreatedMessage } from '../lib/recurrence'
+import { registerServiceWorker } from '../lib/serviceWorker'
 import { ActiveSpaceRoot, SpaceReadyGate } from '../lib/spaces/switcher'
 import { ensurePersistentStorage } from '../lib/storagePersistence'
 import { requestSyncRestoreFromUrl } from '../lib/sync/restoreRequest'
@@ -158,10 +160,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
+  // Anonymous reports of uncaught errors. First, so that it also covers the
+  // effects below.
+  useEffect(() => startErrorListeners(), [])
+
   useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' })
-    }
+    registerServiceWorker()
     setMounted(true)
   }, [])
 
