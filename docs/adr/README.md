@@ -61,6 +61,8 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 | [2026-12-25](2026-12-25-per-device-passkey-unlock-with-webauthn-prf.md) | Passkey unlock is an optional, per-device third wrap of the DEK under a key derived from WebAuthn PRF output, outside the vault header and behind a flag | Accepted |
 | [2026-12-26](2026-12-26-family-approval-bound-to-the-compared-key.md) | Approving a Family join request is bound to the public key whose safety code the owner compared | Accepted |
 | [2026-12-26](2026-12-26-unread-cloud-rows-noted-and-asked-for-again.md) | Cloud rows a device can't read are noted in the sync meta and asked for again after each unlock | Accepted |
+| [2026-12-31](2026-12-31-own-anonymous-error-reporting-in-supabase.md) | Own anonymous error reporting in Supabase: a fixed allowlist of fields, on by default with a switch | Accepted |
+| [2026-12-31](2026-12-31-render-errors-reported-through-oncaughterror.md) | Render errors are reported through React's `onCaughtError` in a custom client entry | Accepted |
 
 ## Where else decisions live
 
