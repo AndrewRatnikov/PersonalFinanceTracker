@@ -158,3 +158,16 @@ This includes tests that render the component indirectly (for example
 `UnlockScreen` through `PasswordUnlockDialog` or a route). When you add a flag,
 `grep -rln "vi.mock('@/lib/featureFlags'" src` and add the new key (usually
 `false`) to every mock whose test renders a component that reads it.
+
+## `vi.mock` can miss overlapping dynamic imports
+
+- Symptom: a flaky test, mostly under load, where code that runs
+  `await import('./x')` several times in the same tick sometimes gets the real
+  `./x` instead of the `vi.mock` factory. In `errorReport.sending.test.ts`,
+  queued reports went missing because the real setting could not be read.
+- Cause: seen with Vitest 4.1 right after `vi.resetModules()`, when the
+  imports overlap. Importing the mocked module first does not help.
+- Do: drop the `vi.mock` and spy on the real module after each
+  `vi.resetModules()`, before importing the module under test:
+  `vi.spyOn(await import('@/lib/x'), 'fn').mockImplementation(mock)`.
+  Repeat the file several times in parallel before calling the flake fixed.
