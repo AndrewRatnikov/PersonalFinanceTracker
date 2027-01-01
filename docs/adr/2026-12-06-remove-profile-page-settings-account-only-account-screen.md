@@ -32,5 +32,5 @@ Settings → Account is the only account screen.
 - On `/settings?tab=account` the Settings link is not changed, so it can be highlighted together with the Account link. The settings navigation was out of scope.
 - The avatar alt is the name, else the email, else empty (a recorded contract gap).
 - The avatar is a remote Google image. `referrerPolicy="no-referrer"` is set, and offline it falls back to the icon.
-- `docs/prd.md` §4.10 still lists a Profile page, and the Consequences of [2026-10-08-offline-navigations-fall-back-to-spa-shell](2026-10-08-offline-navigations-fall-back-to-spa-shell.md) still list `/profile` as online only. The decision there is unchanged.
+- `docs/prd.md` §4.10 (since removed, in git history at `d47c694`) still listed a Profile page, and the Consequences of [2026-10-08-offline-navigations-fall-back-to-spa-shell](2026-10-08-offline-navigations-fall-back-to-spa-shell.md) still list `/profile` as online only. The decision there is unchanged.
 - Revisit if editing the name or avatar is added: it would need a new home in Settings → Account.

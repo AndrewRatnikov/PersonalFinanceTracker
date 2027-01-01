@@ -67,7 +67,7 @@ What the system does is already documented in [`docs/free-tier-spec.md`](../free
 ## Where else decisions live
 
 - [`docs/free-tier-spec.md`](../free-tier-spec.md): the free tier's product and security decisions. These include "Decisions taken (2026-10-07)", the vault v2 key hierarchy (§4), write serialisation (§5.1), the `.minima` format (§7), CSV (§8) and income categories (§13).
-- [`docs/code-review-2026-10-05.md`](../code-review-2026-10-05.md): per-finding outcomes of `run_20261005_215952`.
+- The 2026-10-05 code review: per-finding outcomes of `run_20261005_215952`. All findings are fixed and the file was removed; read it with `git show d47c694:docs/code-review-2026-10-05.md`.
 - `.claude/rules/testing.md`: test-setup decisions (separate `vitest.config.ts`, locale-safe assertions, native `<select>` in testable forms, no jest-dom).
 
 Not written up as ADRs, because the spec or `CLAUDE.md` already covers them: income categories (`run_20261010_185645`, spec §13), the write lock's design (spec §5.1 and `CLAUDE.md`), and the `ENABLE_ACCOUNTS` flag (`CLAUDE.md`).

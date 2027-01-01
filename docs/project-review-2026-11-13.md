@@ -1,6 +1,6 @@
 # Project Review — 2026-11-13
 
-Whole-project review of `main` at `5595ac5`: code, docs, ADRs, tests and git history. Unlike the code reviews in this folder (`code-review-2026-06-23.md`, `code-review-2026-10-05.md`), this one is about the state of the project, not individual bugs.
+Whole-project review of `main` at `5595ac5`: code, docs, ADRs, tests and git history. Unlike the earlier code reviews (2026-06-23 and 2026-10-05, since removed, in git history at `d47c694`), this one is about the state of the project, not individual bugs.
 
 **Summary:** the app is well engineered. The main problems are around the code, not in it: stale docs, no CI, one oversized module, and three finished features (accounts, sync, Family) that are still switched off.
 
@@ -30,7 +30,7 @@ It says nothing about the real architecture. `docs/prd.md` and `plans/backlog.md
 
 **Fix:** rewrite the README (what the app is, local-first and encryption in a paragraph, commands, where the spec and ADRs live). Mark the PRD and backlog as historical or delete them; `docs/free-tier-spec.md` is the real source.
 
-**Done** (2026-12-25, PR #49): the README now describes the app, how data is stored, getting started, the commands, CI and where the docs live; `docs/prd.md` and `plans/backlog.md` carry a "Historical" note pointing to the spec and the roadmap.
+**Done** (2026-12-25, PR #49): the README now describes the app, how data is stored, getting started, the commands, CI and where the docs live; `docs/prd.md` and `plans/backlog.md` carry a "Historical" note pointing to the spec and the roadmap. Both files were removed on 2027-01-01.
 
 ### 2. No CI
 
