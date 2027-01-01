@@ -64,13 +64,20 @@ describe('wiring', () => {
     expect(occurrences(source, 'startErrorListeners()')).toBe(1)
     expect(occurrences(source, 'registerServiceWorker()')).toBe(1)
     expect(source).not.toContain('serviceWorker.register(')
+    // The effect hands the cleanup back to React and runs only on mount.
+    expect(source).toMatch(
+      /useEffect\(\s*\(\)\s*=>\s*(?:startErrorListeners\(\)|\{\s*return startErrorListeners\(\);?\s*\})\s*,\s*\[\]\s*,?\s*\)/,
+    )
   })
 
   it('the router gives the reporter its current route id', () => {
     const source = read('src/router.tsx')
 
-    expect(source).toContain('setErrorReportRoute(')
-    expect(source).toContain('routeId')
+    // The deepest match: the first one is always the root route.
+    expect(source).toMatch(
+      /setErrorReportRoute\(\s*\(\)\s*=>\s*router\.state\.matches\.at\(-1\)\?\.routeId/,
+    )
+    expect(source).not.toMatch(/location\.(href|pathname|search)/)
   })
 
   it('the build id is injected from the commit sha', () => {
@@ -78,6 +85,9 @@ describe('wiring', () => {
 
     expect(source).toContain('__BUILD_ID__')
     expect(source).toContain('VERCEL_GIT_COMMIT_SHA')
+    // Seven characters (the server rejects more than 12), 'dev' without a sha.
+    expect(source).toMatch(/VERCEL_GIT_COMMIT_SHA[\s\S]{0,40}\.slice\(0,\s*7\)/)
+    expect(source).toMatch(/\.slice\(0,\s*7\)\s*\|\|\s*['"]dev['"]/)
   })
 
   it('backup still exports APP_VERSION from the light module', () => {
